@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>WeatherStation Glarus</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div><p class="eyebrow">ESP32-C3 MONITORING</p><h1>WeatherStation</h1></div>
+      <span id="connection" class="pill pending">Verbinde…</span>
+    </header>
+
+    <section class="weather card">
+      <div>
+        <p class="muted">Wetter · Glarus, Schweiz</p>
+        <p id="temperature" class="temperature">-- °C</p>
+        <p id="description" class="muted">Warte auf Daten</p>
+      </div>
+      <div class="weather-details">
+        <p>Luftfeuchtigkeit <strong id="humidity">-- %</strong></p>
+        <p>Wind <strong id="wind">-- km/h</strong></p>
+      </div>
+    </section>
+
+    <section class="sensor-grid">
+      <article class="card sensor">
+        <p class="muted">Sensor 1</p><h2 id="sensor1">--</h2>
+        <p>Ereignisse: <strong id="count1">0</strong></p>
+      </article>
+      <article class="card sensor">
+        <p class="muted">Sensor 2</p><h2 id="sensor2">--</h2>
+        <p>Ereignisse: <strong id="count2">0</strong></p>
+      </article>
+    </section>
+
+    <section class="card system">
+      <h2>Systemstatus</h2>
+      <p>Sensorverbindung <strong id="sensor-online">--</strong></p>
+      <p>Letztes Cloud-Update <strong id="updated">--</strong></p>
+      <p class="footnote">Aktualisierung der Webseite alle 10 Sekunden.</p>
+    </section>
+    <p id="error" class="error" role="status"></p>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

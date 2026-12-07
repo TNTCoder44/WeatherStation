@@ -1,0 +1,24 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background:#0b1120; color:#f8fafc; }
+* { box-sizing:border-box; }
+body { margin:0; padding:24px 14px 40px; }
+.container { width:min(760px,100%); margin:auto; }
+.topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+h1 { margin:2px 0 0; font-size:clamp(1.6rem,5vw,2.2rem); }
+h2 { margin:0 0 16px; }
+.eyebrow,.muted,.footnote { color:#94a3b8; }
+.eyebrow { font-size:.72rem; letter-spacing:.14em; margin:0; }
+.card { background:#172033; border:1px solid #26344b; border-radius:18px; padding:20px; }
+.pill { border-radius:999px; padding:7px 12px; font-size:.8rem; background:#334155; }
+.pill.ok { background:#14532d; color:#bbf7d0; }
+.pill.bad { background:#7f1d1d; color:#fecaca; }
+.pill.pending { color:#e2e8f0; }
+.weather { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:14px; }
+.temperature { font-size:3rem; font-weight:700; margin:8px 0; }
+.weather-details p,.system p { display:flex; justify-content:space-between; gap:16px; color:#cbd5e1; }
+.sensor-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+.sensor h2 { font-size:1.5rem; margin:8px 0; }
+.sensor p { color:#cbd5e1; }
+.system { margin-top:14px; }
+.footnote { font-size:.8rem; margin-bottom:0; }
+.error { color:#fca5a5; min-height:1.5em; }
+@media(max-width:520px) { .weather { align-items:flex-start; flex-direction:column; } .sensor-grid { grid-template-columns:1fr 1fr; } .card { padding:16px; } }
