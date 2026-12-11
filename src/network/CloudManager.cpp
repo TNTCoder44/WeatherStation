@@ -10,7 +10,8 @@ namespace {
 uint32_t lastUpload = 0;
 bool firstUpload = true;
 
-bool upload(const SensorSnapshot& sensors, const WeatherData& weather) {
+bool upload(const SensorSnapshot& sensors, const WeatherData& weather,
+            const RoomClimateData& roomClimate) {
   if (WiFi.status() != WL_CONNECTED) return false;
   if (String(CLOUD_FUNCTION_URL).indexOf("DEIN-PROJEKT") >= 0) {
     Serial.println("[Cloud] URL noch nicht konfiguriert.");
@@ -28,11 +29,23 @@ bool upload(const SensorSnapshot& sensors, const WeatherData& weather) {
   http.addHeader("x-device-token", DEVICE_TOKEN);
 
   JsonDocument doc;
-  doc["sensor1_detected"] = (sensors.value & 0x01) != 0;
-  doc["sensor2_detected"] = (sensors.value & 0x02) != 0;
+  doc["sensor1_detected"] = (sensors.sender1Value & 0x01) != 0;
+  doc["sensor2_detected"] = (sensors.sender1Value & 0x02) != 0;
+  doc["sensor3_detected"] = (sensors.sender2Value & 0x01) != 0;
+  doc["sensor4_detected"] = (sensors.sender2Value & 0x02) != 0;
   doc["sensor1_count"] = sensors.sensor1Count;
   doc["sensor2_count"] = sensors.sensor2Count;
-  doc["sensor_online"] = sensors.online;
+  doc["sensor3_count"] = sensors.sensor3Count;
+  doc["sensor4_count"] = sensors.sensor4Count;
+  doc["sensor_online"] = sensors.sender1Online;
+  doc["sender1_online"] = sensors.sender1Online;
+  doc["sender2_online"] = sensors.sender2Online;
+  doc["room_climate_valid"] = roomClimate.valid;
+  if (roomClimate.valid) {
+    doc["room_temperature"] = roomClimate.temperature;
+    doc["room_humidity"] = roomClimate.humidity;
+  }
+  doc["ventilation_recommendation"] = roomClimate.recommendation;
   doc["weather_valid"] = weather.valid;
   if (weather.valid) {
     doc["temperature"] = weather.temperature;
@@ -47,7 +60,7 @@ bool upload(const SensorSnapshot& sensors, const WeatherData& weather) {
   const int status = http.POST(body);
   http.end();
 
-  Serial.printf("[Cloud] Upload HTTP %d\\n", status);
+  Serial.printf("[Cloud] Upload HTTP %d\n", status);
   return status >= 200 && status < 300;
 }
 }
@@ -57,10 +70,11 @@ void begin() {
   firstUpload = true;
   lastUpload = 0;
 }
-void update(const SensorSnapshot& sensors, const WeatherData& weather) {
+void update(const SensorSnapshot& sensors, const WeatherData& weather,
+            const RoomClimateData& roomClimate) {
   if (!firstUpload && millis() - lastUpload < Config::CLOUD_INTERVAL_MS) return;
   firstUpload = false;
   lastUpload = millis();
-  upload(sensors, weather);
+  upload(sensors, weather, roomClimate);
 }
 }

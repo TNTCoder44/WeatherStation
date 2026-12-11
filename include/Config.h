@@ -11,8 +11,10 @@ constexpr uint8_t SPI_SCK = 7;
 constexpr uint8_t SPI_MISO = 5;
 constexpr uint8_t TOUCH_CS = 4;
 constexpr uint8_t TOUCH_IRQ = 3;
+constexpr uint8_t DHT_PIN = 1;
 
 constexpr uint8_t SENDER_MAC[6] = {0x44, 0xBD, 0x8D, 0x46, 0x47, 0x50};
+constexpr uint8_t SENDER2_MAC[6] = {0xB8, 0x1F, 0x3F, 0xE4, 0xED, 0x64};
 constexpr uint16_t PACKET_MAGIC = 0xCAFE;
 
 constexpr float LATITUDE = 47.0406f;

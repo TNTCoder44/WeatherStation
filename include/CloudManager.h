@@ -3,5 +3,6 @@
 
 namespace CloudManager {
   void begin();
-  void update(const SensorSnapshot& sensors, const WeatherData& weather);
+  void update(const SensorSnapshot& sensors, const WeatherData& weather,
+              const RoomClimateData& roomClimate);
 }

@@ -26,7 +26,11 @@ String descriptionFor(int code) {
 }
 
 bool fetch() {
-  if (WiFi.status() != WL_CONNECTED) return false;
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.printf("[Wetter] WLAN nicht verbunden (Status %d).\n",
+                  static_cast<int>(WiFi.status()));
+    return false;
+  }
 
   String url = "https://api.open-meteo.com/v1/forecast?latitude=" +
     String(Config::LATITUDE, 5) + "&longitude=" +
@@ -35,35 +39,52 @@ bool fetch() {
     "&timezone=Europe%2FZurich";
 
   WiFiClientSecure client;
-  // Nur als Entwicklungs-Prototyp. Spaeter Root-CA-Zertifikat verwenden.
   client.setInsecure();
 
   HTTPClient http;
   http.setTimeout(8000);
-  if (!http.begin(client, url)) return false;
+  if (!http.begin(client, url)) {
+    Serial.println("[Wetter] HTTPS-Anfrage konnte nicht gestartet werden.");
+    return false;
+  }
 
   const int status = http.GET();
   if (status != HTTP_CODE_OK) {
-    Serial.printf("[Wetter] HTTP-Fehler: %d\\n", status);
+    Serial.printf("[Wetter] HTTP-Fehler: %d (%s)\n",
+                  status, http.errorToString(status).c_str());
     http.end();
     return false;
   }
 
-  JsonDocument doc;
-  const DeserializationError error = deserializeJson(doc, http.getStream());
+  const String response = http.getString();
   http.end();
+
+  JsonDocument doc;
+  const DeserializationError error = deserializeJson(doc, response);
   if (error) {
-    Serial.printf("[Wetter] JSON-Fehler: %s\\n", error.c_str());
+    Serial.printf("[Wetter] JSON-Fehler: %s\n", error.c_str());
+    return false;
+  }
+
+  if (doc["error"] | false) {
+    const char* reason = doc["reason"] | "unbekannter API-Fehler";
+    Serial.printf("[Wetter] API-Fehler: %s\n", reason);
     return false;
   }
 
   JsonObjectConst current = doc["current"];
-  if (current.isNull()) return false;
+  if (current.isNull()) {
+    Serial.println("[Wetter] API-Antwort enthaelt keine current-Daten.");
+    return false;
+  }
 
   const int code = current["weather_code"] | -1;
   if (code < 0 || current["temperature_2m"].isNull() ||
       current["relative_humidity_2m"].isNull() ||
-      current["wind_speed_10m"].isNull()) return false;
+      current["wind_speed_10m"].isNull()) {
+    Serial.println("[Wetter] API-Antwort enthaelt unvollstaendige Wetterdaten.");
+    return false;
+  }
 
   weather.temperature = current["temperature_2m"].as<float>();
   weather.humidity = current["relative_humidity_2m"].as<float>();
@@ -71,7 +92,9 @@ bool fetch() {
   weather.weatherCode = code;
   weather.description = descriptionFor(code);
   weather.valid = true;
-  Serial.println("[Wetter] Aktualisiert.");
+  Serial.printf("[Wetter] Aktualisiert: %.1f C, %.0f%%, code=%d, Wind %.1f km/h\n",
+                weather.temperature, weather.humidity, weather.weatherCode,
+                weather.windSpeed);
   return true;
 }
 }
