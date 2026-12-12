@@ -41,9 +41,14 @@
     document.getElementById("connection").className = "pill ok";
     setText("sensor1", data.sensor1_detected ? "Magnet erkannt" : "Kein Magnet");
     setText("sensor2", data.sensor2_detected ? "Magnet erkannt" : "Kein Magnet");
+    setText("sensor3", data.sensor3_detected ? "Magnet erkannt" : "Kein Magnet");
+    setText("sensor4", data.sensor4_detected ? "Magnet erkannt" : "Kein Magnet");
     setText("count1", data.sensor1_count ?? 0);
     setText("count2", data.sensor2_count ?? 0);
-    setText("sensor-online", data.sensor_online ? "Online" : "Offline");
+    setText("count3", data.sensor3_count ?? 0);
+    setText("count4", data.sensor4_count ?? 0);
+    setText("sender1-online", data.sender1_online ? "Online" : "Offline");
+    setText("sender2-online", data.sender2_online ? "Online" : "Offline");
     setText("updated", new Date(data.created_at).toLocaleString("de-CH"));
 
     if (data.weather_valid) {
@@ -52,6 +57,14 @@
       setText("humidity", `${Number(data.humidity).toFixed(0)} %`);
       setText("wind", `${Number(data.wind_speed).toFixed(1)} km/h`);
     }
+    if (data.room_climate_valid) {
+      setText("room-temperature", `${Number(data.room_temperature).toFixed(1)} °C`);
+      setText("room-humidity", `${Number(data.room_humidity).toFixed(0)} %`);
+    } else {
+      setText("room-temperature", "-- °C");
+      setText("room-humidity", "-- %");
+    }
+    setText("ventilation", data.ventilation_recommendation ?? "--");
     errorEl.textContent = "";
   }
 

@@ -5,6 +5,33 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const booleanFields = [
+  "sensor1_detected",
+  "sensor2_detected",
+  "sensor3_detected",
+  "sensor4_detected",
+  "sensor_online",
+  "sender1_online",
+  "sender2_online",
+  "room_climate_valid",
+  "weather_valid",
+] as const;
+
+const countFields = [
+  "sensor1_count",
+  "sensor2_count",
+  "sensor3_count",
+  "sensor4_count",
+] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -17,24 +44,52 @@ Deno.serve(async (req: Request) => {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  let body: Record<string, unknown>;
+  let payload: unknown;
   try {
-    body = await req.json();
+    payload = await req.json();
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
+  if (!isRecord(payload)) {
+    return new Response("Expected a JSON object", { status: 400 });
+  }
+  const body = payload;
 
-  const boolFields = ["sensor1_detected", "sensor2_detected", "sensor_online", "weather_valid"];
-  for (const key of boolFields) {
+  for (const key of booleanFields) {
     if (typeof body[key] !== "boolean") {
       return new Response(`Invalid field: ${key}`, { status: 400 });
     }
   }
 
-  const numberFields = ["sensor1_count", "sensor2_count"];
-  for (const key of numberFields) {
-    if (!Number.isInteger(body[key]) || Number(body[key]) < 0) {
+  for (const key of countFields) {
+    if (!Number.isSafeInteger(body[key]) || Number(body[key]) < 0) {
       return new Response(`Invalid field: ${key}`, { status: 400 });
+    }
+  }
+
+  if (body.sensor_online !== body.sender1_online) {
+    return new Response("sensor_online must match sender1_online", { status: 400 });
+  }
+
+  if (typeof body.ventilation_recommendation !== "string") {
+    return new Response("Invalid field: ventilation_recommendation", { status: 400 });
+  }
+
+  if (body.room_climate_valid) {
+    if (!isFiniteNumber(body.room_temperature) || !isFiniteNumber(body.room_humidity)) {
+      return new Response("Invalid room climate data", { status: 400 });
+    }
+  }
+
+  if (body.weather_valid) {
+    if (
+      !isFiniteNumber(body.temperature) ||
+      !isFiniteNumber(body.humidity) ||
+      !isFiniteNumber(body.wind_speed) ||
+      !Number.isInteger(body.weather_code) ||
+      typeof body.weather_description !== "string"
+    ) {
+      return new Response("Invalid weather data", { status: 400 });
     }
   }
 
@@ -50,6 +105,16 @@ Deno.serve(async (req: Request) => {
     sensor1_count: body.sensor1_count,
     sensor2_count: body.sensor2_count,
     sensor_online: body.sensor_online,
+    sensor3_detected: body.sensor3_detected,
+    sensor4_detected: body.sensor4_detected,
+    sensor3_count: body.sensor3_count,
+    sensor4_count: body.sensor4_count,
+    sender1_online: body.sender1_online,
+    sender2_online: body.sender2_online,
+    room_climate_valid: body.room_climate_valid,
+    room_temperature: body.room_climate_valid ? body.room_temperature : null,
+    room_humidity: body.room_climate_valid ? body.room_humidity : null,
+    ventilation_recommendation: body.ventilation_recommendation,
     weather_valid: body.weather_valid,
     temperature: body.weather_valid ? body.temperature : null,
     humidity: body.weather_valid ? body.humidity : null,

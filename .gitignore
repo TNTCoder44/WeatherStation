@@ -3,3 +3,4 @@
 include/Secrets.h
 .DS_Store
 node_modules/
+supabase/.temp/
