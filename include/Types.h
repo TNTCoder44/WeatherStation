@@ -15,6 +15,7 @@ struct WeatherData {
   float humidity = 0.0f;
   float windSpeed = 0.0f;
   int weatherCode = -1;
+  uint32_t updatedAtMillis = 0;
   String description = "Keine Daten";
   bool valid = false;
 };
@@ -33,6 +34,11 @@ struct SensorSnapshot {
 struct RoomClimateData {
   float temperature = 0.0f;
   float humidity = 0.0f;
+  float indoorAbsoluteHumidity = 0.0f;
+  float outdoorAbsoluteHumidity = 0.0f;
+  float indoorOutdoorHumidityDifference = 0.0f;
+  bool humidityComparisonValid = false;
   bool valid = false;
-  String recommendation = "Warte auf erste Messung";
+  String recommendationCode = "evaluating";
+  String recommendation = "Pruefe Messwerte";
 };

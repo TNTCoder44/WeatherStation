@@ -59,10 +59,11 @@ void sensorTile(int x, int y, const char* name, int state) {
   uint16_t color = state < 0 ? ILI9341_DARKGREY :
                    state ? ILI9341_GREEN : ILI9341_RED;
   const char* label = state < 0 ? "OFFLINE / ?" :
-                      state ? "MAGNET / ZU" : "KEIN MAGNET / AUF";
+                      state ? "ZU" : "OFFEN";
   tft.fillRoundRect(x, y, 105, 72, 7, color);
   tft.setTextColor(ILI9341_WHITE);
-  tft.setTextSize(2);
+  tft.setTextSize(1.5);
+  
   tft.setCursor(x + 8, y + 10);
   tft.print(name);
   tft.setTextSize(1);
@@ -75,10 +76,10 @@ void drawDashboard(const SensorSnapshot& s) {
   tft.setTextColor(ILI9341_CYAN);
   tft.setCursor(12, 49);
   tft.print("4-FENSTER WIRELESS MONITOR");
-  sensorTile(10, 68, "Sensor 1", sensorState(s.sender1Online, s.sender1Value, 0x01));
-  sensorTile(125, 68, "Sensor 2", sensorState(s.sender1Online, s.sender1Value, 0x02));
-  sensorTile(10, 151, "Sensor 3", sensorState(s.sender2Online, s.sender2Value, 0x01));
-  sensorTile(125, 151, "Sensor 4", sensorState(s.sender2Online, s.sender2Value, 0x02));
+  sensorTile(10, 68, "Fenster 1", sensorState(s.sender1Online, s.sender1Value, 0x01));
+  sensorTile(125, 68, "Fenster 2", sensorState(s.sender1Online, s.sender1Value, 0x02));
+  sensorTile(10, 151, "Fenster 3", sensorState(s.sender2Online, s.sender2Value, 0x01));
+  sensorTile(125, 151, "Fenster 4", sensorState(s.sender2Online, s.sender2Value, 0x02));
   tft.setTextColor(ILI9341_DARKGREY);
   tft.setTextSize(1);
   tft.setCursor(12, 239);
@@ -97,7 +98,7 @@ void drawStatistics(const SensorSnapshot& s) {
     tft.setTextColor(ILI9341_WHITE);
     tft.setTextSize(1);
     tft.setCursor(15, y);
-    tft.printf("Sensor %d events", i + 1);
+    tft.printf("Fenster %d schliessungen", i + 1);
     tft.setTextColor(ILI9341_GREEN);
     tft.setTextSize(2);
     tft.setCursor(15, y + 13);
@@ -208,7 +209,7 @@ void drawRoomOutdoorTemperature(const WeatherData& weather) {
 }
 
 void drawRoomWindowStatus(const SensorSnapshot& s) {
-  tft.fillRect(75, 166, 155, 39, ILI9341_BLACK);
+  tft.fillRect(75, 178, 155, 32, ILI9341_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(ILI9341_WHITE);
   for (int i = 0; i < 4; ++i) {
@@ -216,16 +217,39 @@ void drawRoomWindowStatus(const SensorSnapshot& s) {
     const uint8_t value = sender1 ? s.sender1Value : s.sender2Value;
     const bool online = sender1 ? s.sender1Online : s.sender2Online;
     const bool closed = (value & (1U << (i % 2))) != 0;
-    tft.setCursor(78, 166 + i * 10);
+    tft.setCursor(78, 178 + i * 8);
     tft.printf("Fenster %d: ", i + 1);
     if (!online) tft.print("unbekannt");
     else tft.print(closed ? "geschlossen" : "offen");
   }
 }
 
+void drawRoomHumidityComparison(const RoomClimateData& room) {
+  tft.fillRect(10, 164, 220, 13, ILI9341_BLACK);
+  tft.setTextSize(1);
+  tft.setTextColor(ILI9341_WHITE);
+  tft.setCursor(10, 166);
+  if (!room.humidityComparisonValid) {
+    tft.print("Feuchtevergleich: nicht verfuegbar");
+    return;
+  }
+  tft.print("Abs. Feuchte I/A: ");
+  tft.print(room.indoorAbsoluteHumidity, 1);
+  tft.print("/");
+  tft.print(room.outdoorAbsoluteHumidity, 1);
+  tft.print(" g/m3");
+}
+
 void drawRoomRecommendation(const RoomClimateData& room) {
   tft.fillRoundRect(8, 210, 224, 59, 6, ILI9341_DARKGREY);
-  tft.setTextColor(ILI9341_GREEN);
+  const bool needsCaution =
+    room.recommendationCode.startsWith("close") ||
+    room.recommendationCode.startsWith("keep_closed");
+  const bool needsAttention =
+    room.recommendationCode == "data_unavailable" ||
+    room.recommendationCode == "evaluating";
+  tft.setTextColor(needsAttention ? ILI9341_YELLOW :
+                   needsCaution ? ILI9341_ORANGE : ILI9341_GREEN);
   tft.setTextSize(1);
   tft.setCursor(15, 215);
   tft.print("EMPFEHLUNG");
@@ -263,10 +287,9 @@ void drawRoomClimate(const SensorSnapshot& s, const WeatherData& weather,
   tft.setTextColor(ILI9341_WHITE);
   tft.setCursor(10, 151);
   tft.print("Temperatur:");
-  tft.setCursor(10, 166);
-  tft.print("Fensterstatus:");
   drawRoomDHTValues(room);
   drawRoomOutdoorTemperature(weather);
+  drawRoomHumidityComparison(room);
   drawRoomWindowStatus(s);
   drawRoomRecommendation(room);
 }
@@ -334,7 +357,7 @@ void drawStatisticsUpdates(const SensorSnapshot& s) {
     tft.setTextColor(ILI9341_WHITE);
     tft.setTextSize(1);
     tft.setCursor(15, y);
-    tft.printf("Sensor %d events", i + 1);
+    tft.printf("Fenster %d schliessungen", i + 1);
     tft.setTextColor(ILI9341_GREEN);
     tft.setTextSize(2);
     tft.setCursor(15, y + 13);
@@ -401,13 +424,22 @@ void drawChanged(const SensorSnapshot& s, const WeatherData& w,
         drawRoomDHTValues(room);
       }
       if (weatherChanged(lastWeather, w)) drawRoomOutdoorTemperature(w);
+      if (lastRoomClimate.humidityComparisonValid !=
+            room.humidityComparisonValid ||
+          lastRoomClimate.indoorAbsoluteHumidity !=
+            room.indoorAbsoluteHumidity ||
+          lastRoomClimate.outdoorAbsoluteHumidity !=
+            room.outdoorAbsoluteHumidity) {
+        drawRoomHumidityComparison(room);
+      }
       if (lastSensors.sender1Online != s.sender1Online ||
           lastSensors.sender2Online != s.sender2Online ||
           lastSensors.sender1Value != s.sender1Value ||
           lastSensors.sender2Value != s.sender2Value) {
         drawRoomWindowStatus(s);
       }
-      if (lastRoomClimate.recommendation != room.recommendation) {
+      if (lastRoomClimate.recommendationCode != room.recommendationCode ||
+          lastRoomClimate.recommendation != room.recommendation) {
         drawRoomRecommendation(room);
       }
       break;

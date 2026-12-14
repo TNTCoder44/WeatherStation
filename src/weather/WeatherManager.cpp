@@ -90,6 +90,7 @@ bool fetch() {
   weather.humidity = current["relative_humidity_2m"].as<float>();
   weather.windSpeed = current["wind_speed_10m"].as<float>();
   weather.weatherCode = code;
+  weather.updatedAtMillis = millis();
   weather.description = descriptionFor(code);
   weather.valid = true;
   Serial.printf("[Wetter] Aktualisiert: %.1f C, %.0f%%, code=%d, Wind %.1f km/h\n",
@@ -105,6 +106,11 @@ void begin() {
   lastAttempt = 0;
 }
 void update() {
+  if (weather.valid &&
+      millis() - weather.updatedAtMillis > 30UL * 60UL * 1000UL) {
+    weather.valid = false;
+    Serial.println("[Wetter] Messwerte sind aelter als 30 Minuten.");
+  }
   if (WiFi.status() != WL_CONNECTED) return;
   const uint32_t interval = weather.valid ?
     Config::WEATHER_INTERVAL_MS : Config::WEATHER_RETRY_MS;

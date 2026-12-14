@@ -19,6 +19,10 @@ h2 { margin:0 0 16px; }
 .sensor h2 { font-size:1.5rem; margin:8px 0; }
 .sensor p { color:#cbd5e1; }
 .system { margin-top:14px; }
+#ventilation { max-width:62%; text-align:right; }
+#ventilation[data-advice^="open"],#ventilation[data-advice^="air"] { color:#86efac; }
+#ventilation[data-advice^="close"],#ventilation[data-advice^="keep_closed"] { color:#fcd34d; }
+#ventilation[data-advice="data_unavailable"] { color:#94a3b8; }
 .footnote { font-size:.8rem; margin-bottom:0; }
 .error { color:#fca5a5; min-height:1.5em; }
 @media(max-width:520px) { .weather { align-items:flex-start; flex-direction:column; } .sensor-grid { grid-template-columns:1fr 1fr; } .card { padding:16px; } }

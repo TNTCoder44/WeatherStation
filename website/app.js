@@ -39,10 +39,12 @@
 
     setText("connection", "Cloud erreichbar");
     document.getElementById("connection").className = "pill ok";
-    setText("sensor1", data.sensor1_detected ? "Magnet erkannt" : "Kein Magnet");
-    setText("sensor2", data.sensor2_detected ? "Magnet erkannt" : "Kein Magnet");
-    setText("sensor3", data.sensor3_detected ? "Magnet erkannt" : "Kein Magnet");
-    setText("sensor4", data.sensor4_detected ? "Magnet erkannt" : "Kein Magnet");
+    const windowState = (closed, senderOnline) =>
+      !senderOnline ? "Unbekannt" : closed ? "Geschlossen" : "Offen";
+    setText("sensor1", windowState(data.window1_closed, data.sender1_online));
+    setText("sensor2", windowState(data.window2_closed, data.sender1_online));
+    setText("sensor3", windowState(data.window3_closed, data.sender2_online));
+    setText("sensor4", windowState(data.window4_closed, data.sender2_online));
     setText("count1", data.sensor1_count ?? 0);
     setText("count2", data.sensor2_count ?? 0);
     setText("count3", data.sensor3_count ?? 0);
@@ -56,6 +58,11 @@
       setText("description", data.weather_description ?? "Wetterdaten");
       setText("humidity", `${Number(data.humidity).toFixed(0)} %`);
       setText("wind", `${Number(data.wind_speed).toFixed(1)} km/h`);
+    } else {
+      setText("temperature", "-- °C");
+      setText("description", "Wetterdaten nicht verfügbar");
+      setText("humidity", "-- %");
+      setText("wind", "-- km/h");
     }
     if (data.room_climate_valid) {
       setText("room-temperature", `${Number(data.room_temperature).toFixed(1)} °C`);
@@ -65,6 +72,18 @@
       setText("room-humidity", "-- %");
     }
     setText("ventilation", data.ventilation_recommendation ?? "--");
+    document.getElementById("ventilation").dataset.advice =
+      data.ventilation_code ?? "data_unavailable";
+    if (data.humidity_comparison_valid) {
+      const difference = Number(data.indoor_outdoor_humidity_difference);
+      const sign = difference > 0 ? "+" : "";
+      setText(
+        "humidity-comparison",
+        `Innen ${Number(data.indoor_absolute_humidity).toFixed(1)} / aussen ${Number(data.outdoor_absolute_humidity).toFixed(1)} g/m³ (Δ ${sign}${difference.toFixed(1)})`
+      );
+    } else {
+      setText("humidity-comparison", "Vergleich nicht verfügbar");
+    }
     errorEl.textContent = "";
   }
 
