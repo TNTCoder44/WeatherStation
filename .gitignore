@@ -4,3 +4,5 @@ include/Secrets.h
 .DS_Store
 node_modules/
 supabase/.temp/
+website/Dokumentation_SPF_Physical_Computing.docx
+

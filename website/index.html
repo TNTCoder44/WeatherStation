@@ -7,227 +7,89 @@
   <title>WeatherStation Glarus</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <main class="container">
-    <header class="topbar">
-      <a class="brand" href="index.html" aria-label="WeatherStation Startseite">
-        <span class="brand-mark" aria-hidden="true">☼</span>
-        <span><span class="eyebrow">ESP32-C3 · GLARUS</span><strong>WeatherStation</strong></span>
+<body class="landing-page">
+  <main class="landing-container">
+    <header class="landing-header">
+      <a class="landing-brand" href="index.html" aria-label="WeatherStation Startseite">
+        <span class="landing-brand-mark" aria-hidden="true">☼</span>
+        <span><span class="eyebrow">GLARUS · SCHWEIZ</span><strong>WeatherStation</strong></span>
       </a>
-      <div class="header-actions">
-        <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Dunkelmodus" aria-checked="false">
-          <span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span>
-          <span id="theme-label">Dunkelmodus</span>
-          <span class="theme-toggle-track" aria-hidden="true"></span>
-        </button>
-        <span id="connection" class="pill pending">Verbinde…</span>
-      </div>
+      <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Dunkelmodus" aria-checked="false">
+        <span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span>
+        <span id="theme-label">Dunkelmodus</span>
+        <span class="theme-toggle-track" aria-hidden="true"></span>
+      </button>
     </header>
 
-    <nav class="branch-nav" aria-label="Dashboard-Bereiche">
-      <button class="branch-card" type="button" data-view="start" aria-controls="panel-start" aria-pressed="true">
-        <span class="branch-icon" aria-hidden="true">⌂</span>
-        <span><strong>Übersicht</strong><small>Wetter in Glarus</small></span>
-        <span class="branch-arrow" aria-hidden="true">→</span>
-      </button>
-      <button class="branch-card" type="button" data-view="wetter" aria-controls="panel-wetter" aria-pressed="false">
-        <span class="branch-icon" aria-hidden="true">☁</span>
-        <span><strong>Wetterausblick</strong><small>Entwicklung der nächsten Stunden</small></span>
-        <span class="branch-arrow" aria-hidden="true">→</span>
-      </button>
-      <button class="branch-card" type="button" data-view="vergleich" aria-controls="panel-vergleich" aria-pressed="false">
-        <span class="branch-icon" aria-hidden="true">↔</span>
-        <span><strong>Datenvergleich</strong><small>Wetterstation &amp; Sensor</small></span>
-        <span class="branch-arrow" aria-hidden="true">→</span>
-      </button>
-      <button class="branch-card" type="button" data-view="fenster" aria-controls="panel-fenster" aria-pressed="false">
-        <span class="branch-icon" aria-hidden="true">▣</span>
-        <span><strong>Fensterstatus</strong><small>Offen oder geschlossen</small></span>
-        <span class="branch-arrow" aria-hidden="true">→</span>
-      </button>
-      <button class="branch-card" type="button" data-view="empfehlung" aria-controls="panel-empfehlung" aria-pressed="false">
-        <span class="branch-icon" aria-hidden="true">✦</span>
-        <span><strong>Empfehlung</strong><small>Raumklima &amp; Lüftung</small></span>
-        <span class="branch-arrow" aria-hidden="true">→</span>
-      </button>
-    </nav>
-
-    <section class="display-panel" id="panel-start" data-panel="start">
-      <div class="window-titlebar">
-        <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Übersicht</span>
-        <span class="window-live">DISPLAY</span>
-      </div>
-      <div class="window-content">
-        <section class="hero card">
-          <div class="hero-copy">
-            <p class="eyebrow">DEIN WETTER AUF EINEN BLICK</p>
-            <h1>Wetter in Glarus</h1>
-            <p id="description" class="muted">Warte auf Daten</p>
-          </div>
-          <div class="hero-reading">
-            <span class="weather-icon" aria-hidden="true">☀</span>
-            <p id="temperature" class="temperature">-- °C</p>
-            <div class="weather-details">
-              <p><span>Luftfeuchtigkeit</span><strong id="humidity">-- %</strong></p>
-              <p><span>Wind</span><strong id="wind">-- km/h</strong></p>
-            </div>
-          </div>
-        </section>
-      </div>
-    </section>
-
-    <section class="display-panel content-section" id="panel-wetter" data-panel="wetter" hidden>
-      <div class="window-titlebar">
-        <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Wetterausblick</span>
-        <span class="window-live">VORHERSAGE</span>
-      </div>
-      <div class="window-content">
-        <div class="section-heading">
-          <div><p class="eyebrow">WETTERENTWICKLUNG</p><h1>Die nächsten Stunden</h1></div>
-        </div>
-        <article class="card forecast-card">
-          <span class="forecast-icon" aria-hidden="true">☁</span>
-          <p id="forecast-comment" class="forecast-comment">Warte auf Vorhersagedaten</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="display-panel content-section" id="panel-vergleich" data-panel="vergleich" hidden>
-      <div class="window-titlebar">
-        <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Datenvergleich</span>
-        <span class="window-live">DISPLAY</span>
-      </div>
-      <div class="window-content">
-        <div class="section-heading">
-          <div><p class="eyebrow">MESSWERTE</p><h1>Daten im Vergleich</h1></div>
-          <span class="section-note">Aussen und Innen</span>
-        </div>
-        <div class="card table-card">
-          <table>
-            <thead>
-              <tr><th>Messgrösse</th><th>Wetterstation</th><th>Raumsensor</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">Temperatur</th><td data-bind="temperature">-- °C</td><td id="room-temperature">-- °C</td></tr>
-              <tr><th scope="row">Luftfeuchtigkeit</th><td data-bind="humidity">-- %</td><td id="room-humidity">-- %</td></tr>
-              <tr><th scope="row">Wind</th><td data-bind="wind">-- km/h</td><td class="not-measured">Nicht erfasst</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <article class="card chart-card">
-          <div class="chart-heading">
-            <div>
-              <p class="eyebrow">TEMPERATURVERLAUF</p>
-              <h2>Wetterstation und Raumsensor</h2>
-            </div>
-            <div class="chart-periods" role="group" aria-label="Zeitraum des Temperaturverlaufs">
-              <button type="button" data-history-period="day" aria-pressed="true">24 Stunden</button>
-              <button type="button" data-history-period="week" aria-pressed="false">7 Tage</button>
-            </div>
-          </div>
-          <div class="chart-legend" aria-label="Legende">
-            <span><i class="legend-swatch weather" aria-hidden="true"></i>Wetterstation</span>
-            <span><i class="legend-swatch room" aria-hidden="true"></i>Raumsensor</span>
-          </div>
-          <p id="history-status" class="chart-status" role="status" aria-live="polite">
-            Temperaturverlauf wird geladen…
-          </p>
-          <svg id="temperature-chart" class="temperature-chart" role="img"
-               aria-labelledby="temperature-chart-title temperature-chart-description" hidden>
-            <title id="temperature-chart-title">Temperaturverlauf</title>
-            <desc id="temperature-chart-description">
-              Temperaturmessungen der Wetterstation und des Raumsensors.
-            </desc>
+    <section class="landing-hero" aria-labelledby="landing-title">
+      <div class="landing-illustration">
+        <div class="landing-logo-frame">
+          <svg class="landing-logo" viewBox="0 0 240 240" role="img" aria-labelledby="weather-logo-title">
+            <title id="weather-logo-title">Wetterlogo mit Sonne, Wolke und Bergen</title>
+            <circle class="logo-sun-rays" cx="157" cy="72" r="42"></circle>
+            <circle class="logo-sun" cx="157" cy="72" r="27"></circle>
+            <path class="logo-mountain-back" d="M20 171 78 100l35 43 29-34 77 91H20z"></path>
+            <path class="logo-mountain-front" d="m20 180 53-51 34 31 43-46 70 70H20z"></path>
+            <path class="logo-cloud" d="M57 124a22 22 0 0 1 4-44 34 34 0 0 1 65-1 24 24 0 0 1 5 47H57z"></path>
+            <path class="logo-rain" d="m82 140-7 14m35-14-7 14m35-14-7 14"></path>
           </svg>
-        </article>
-      </div>
-    </section>
-
-    <section class="display-panel content-section" id="panel-fenster" data-panel="fenster" hidden>
-      <div class="window-titlebar">
-        <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Fensterstatus</span>
-        <span class="window-live">DISPLAY</span>
-      </div>
-      <div class="window-content">
-        <div class="section-heading">
-          <div><p class="eyebrow">LIVE-MONITORING</p><h1>Fensterstatus</h1></div>
-          <span class="section-note">4 Fenster</span>
         </div>
-        <div class="sensor-grid">
-          <article class="card sensor">
-            <div class="window-card-head">
-              <div class="window-visual is-unknown" id="window1-visual" aria-hidden="true"><div class="window-frame"><div class="window-sash"></div></div></div>
-              <div><p class="muted">Fenster 1</p><h2 class="window-state" id="window1-state">--</h2></div>
-            </div>
-            <p class="event-count">Schliessvorgänge <strong id="count1">0</strong></p>
-          </article>
-          <article class="card sensor">
-            <div class="window-card-head">
-              <div class="window-visual is-unknown" id="window2-visual" aria-hidden="true"><div class="window-frame"><div class="window-sash"></div></div></div>
-              <div><p class="muted">Fenster 2</p><h2 class="window-state" id="window2-state">--</h2></div>
-            </div>
-            <p class="event-count">Schliessvorgänge <strong id="count2">0</strong></p>
-          </article>
-          <article class="card sensor">
-            <div class="window-card-head">
-              <div class="window-visual is-unknown" id="window3-visual" aria-hidden="true"><div class="window-frame"><div class="window-sash"></div></div></div>
-              <div><p class="muted">Fenster 3</p><h2 class="window-state" id="window3-state">--</h2></div>
-            </div>
-            <p class="event-count">Schliessvorgänge <strong id="count3">0</strong></p>
-          </article>
-          <article class="card sensor">
-            <div class="window-card-head">
-              <div class="window-visual is-unknown" id="window4-visual" aria-hidden="true"><div class="window-frame"><div class="window-sash"></div></div></div>
-              <div><p class="muted">Fenster 4</p><h2 class="window-state" id="window4-state">--</h2></div>
-            </div>
-            <p class="event-count">Schliessvorgänge <strong id="count4">0</strong></p>
-          </article>
+        <span class="landing-orbit landing-orbit-one" aria-hidden="true"></span>
+        <span class="landing-orbit landing-orbit-two" aria-hidden="true"></span>
+      </div>
+
+      <div class="landing-copy">
+        <p class="eyebrow">DEIN WETTER · DEIN ZUHAUSE</p>
+        <h1 id="landing-title">Wetter in<br>Glarus.</h1>
+        <p class="landing-description">
+          Entdecke Wetter, Raumklima, Fensterstatus und das Niederschlagsradar an einem Ort.
+        </p>
+        <a class="landing-button" href="dashboard.html">
+          <span>Zum Dashboard</span><span class="landing-button-arrow" aria-hidden="true">→</span>
+        </a>
+        <div class="landing-highlights" aria-label="Dashboard-Inhalte">
+          <span>Live-Wetter</span><span>Raumklima</span><span>Wetterradar</span>
         </div>
       </div>
     </section>
 
-    <section class="display-panel content-section" id="panel-empfehlung" data-panel="empfehlung" hidden>
-      <div class="window-titlebar">
-        <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Empfehlung</span>
-        <span class="window-live">DISPLAY</span>
-      </div>
-      <div class="window-content">
-        <div class="section-heading">
-          <div><p class="eyebrow">RAUMKLIMA</p><h1>Deine Empfehlung</h1></div>
-        </div>
-        <article class="card recommendation">
-          <div class="recommendation-symbol" aria-hidden="true">✦</div>
-          <div class="recommendation-copy">
-            <p class="muted">Lüftungsempfehlung</p>
-            <h2 id="ventilation">Warte auf Daten</h2>
-            <p class="recommendation-context">Basierend auf Temperatur und Luftfeuchtigkeit im Raum.</p>
-          </div>
-          <div class="room-readings">
-            <div><span>Temperatur</span><strong data-bind="room-temperature">-- °C</strong></div>
-            <div><span>Luftfeuchtigkeit</span><strong data-bind="room-humidity">-- %</strong></div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="system-footer card">
-      <div><p class="eyebrow">SYSTEMSTATUS</p><h2>Verbindungen</h2></div>
-      <div class="system-readings">
-        <p>Sender 1 <strong id="sender1-online">--</strong></p>
-        <p>Sender 2 <strong id="sender2-online">--</strong></p>
-        <p>Letztes Update <strong id="updated">--</strong></p>
-      </div>
-      <p class="footnote">Aktualisierung alle 10 Sekunden.</p>
-    </section>
-    <p id="error" class="error" role="status"></p>
+    <footer class="landing-footer">
+      <span>Lokale Wetterdaten aus Glarus</span>
+      <span>WeatherStation · ESP32-C3</span>
+    </footer>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script>
+    (() => {
+      const toggle = document.getElementById("theme-toggle");
+      const icon = document.getElementById("theme-icon");
+      const label = document.getElementById("theme-label");
+      const applyTheme = (theme) => {
+        const isDark = theme === "dark";
+        document.documentElement.dataset.theme = isDark ? "dark" : "light";
+        toggle.setAttribute("aria-checked", String(isDark));
+        icon.textContent = isDark ? "☀" : "☾";
+        label.textContent = isDark ? "Hellmodus" : "Dunkelmodus";
+        document.querySelector('meta[name="theme-color"]').content =
+          isDark ? "#111a19" : "#e9efe7";
+      };
+
+      let savedTheme = null;
+      try {
+        savedTheme = localStorage.getItem("weatherstation-theme");
+      } catch (error) {
+        console.error("Die gespeicherte Designauswahl konnte nicht gelesen werden.", error);
+      }
+      applyTheme(savedTheme === "dark" ? "dark" : "light");
+      toggle.addEventListener("click", () => {
+        const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        applyTheme(theme);
+        try {
+          localStorage.setItem("weatherstation-theme", theme);
+        } catch (error) {
+          console.error("Die Designauswahl konnte nicht gespeichert werden.", error);
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -67,6 +67,8 @@ comment on column public.station_status.indoor_outdoor_humidity_difference
 
 create index if not exists station_status_device_created_idx
   on public.station_status (device_id, created_at desc);
+create index if not exists station_status_created_at_idx
+  on public.station_status (created_at);
 
 alter table public.station_status enable row level security;
 
@@ -81,3 +83,27 @@ create policy "public can read station status"
 -- Leseberechtigung fuer die Webseite; RLS-Policy begrenzt die Zeilen.
 grant select on public.station_status to anon;
 grant insert on public.station_status to service_role;
+
+create extension if not exists pg_cron;
+
+-- Keep a rolling 24-hour window; the cleanup runs every 10 minutes.
+do $$
+declare
+  existing_job_id bigint;
+begin
+  for existing_job_id in
+    select jobid
+    from cron.job
+    where jobname = 'station-status-retention'
+  loop
+    perform cron.unschedule(existing_job_id);
+  end loop;
+
+  perform cron.schedule(
+    'station-status-retention',
+    '*/10 * * * *',
+    $job$delete from public.station_status
+         where created_at < now() - interval '24 hours'$job$
+  );
+end
+$$;

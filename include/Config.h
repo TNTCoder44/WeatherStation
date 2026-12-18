@@ -25,7 +25,7 @@ constexpr char COUNTRY[] = "Schweiz";
 constexpr uint32_t SENSOR_TIMEOUT_MS = 6500;
 constexpr uint32_t WEATHER_INTERVAL_MS = 15UL * 60UL * 1000UL;
 constexpr uint32_t WEATHER_RETRY_MS = 60UL * 1000UL;
-constexpr uint32_t CLOUD_INTERVAL_MS = 30UL * 1000UL;
+constexpr uint32_t CLOUD_INTERVAL_MS = 1000UL;
 
 constexpr int RAW_X_MIN = 200;
 constexpr int RAW_X_MAX = 3800;

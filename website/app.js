@@ -128,6 +128,161 @@
   refreshForecast();
   setInterval(refreshForecast, 15 * 60 * 1000);
 
+  const radarStatus = document.getElementById("radar-status");
+  const radarTimeline = document.getElementById("radar-timeline");
+  const radarTimeLabel = document.getElementById("radar-time-label");
+  const radarPlayButton = document.getElementById("radar-play");
+  const radarLayerToggle = document.getElementById("radar-layer-toggle");
+  let radarMap = null;
+  let radarLayer = null;
+  let radarHost = "";
+  let radarFrames = [];
+  let radarLoaded = false;
+  let radarLoading = false;
+  let radarVisible = true;
+  let radarPlaybackTimer = null;
+
+  const stopRadarPlayback = () => {
+    if (radarPlaybackTimer === null) return;
+    clearInterval(radarPlaybackTimer);
+    radarPlaybackTimer = null;
+    radarPlayButton.textContent = "▶ Abspielen";
+    radarPlayButton.setAttribute("aria-pressed", "false");
+  };
+  const setRadarFrame = (index) => {
+    const frame = radarFrames[index];
+    if (!frame || !radarMap) return;
+    radarTimeline.value = String(index);
+    radarTimeLabel.textContent = new Date(frame.time * 1000)
+      .toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+    const tileUrl = `${radarHost}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    if (radarLayer) {
+      radarLayer.setUrl(tileUrl);
+    } else {
+      radarLayer = window.L.tileLayer(tileUrl, {
+        maxNativeZoom: 7,
+        maxZoom: 7,
+        opacity: 0.68,
+        attribution: 'Radar: <a href="https://www.rainviewer.com/">RainViewer</a>'
+      }).addTo(radarMap);
+    }
+  };
+  const initializeRadar = async () => {
+    if (!window.L) {
+      const error = new Error("Die Leaflet-Kartenbibliothek konnte nicht geladen werden.");
+      radarStatus.dataset.state = "error";
+      radarStatus.textContent = "Die Wetterkarte konnte nicht geladen werden.";
+      console.error("Wetterradar konnte nicht initialisiert werden.", error);
+      return;
+    }
+    if (!radarMap) {
+      radarMap = window.L.map("radar-map", {
+        center: [47.0406, 9.0680],
+        zoom: 6,
+        minZoom: 5,
+        maxZoom: 7,
+        scrollWheelZoom: false
+      });
+      window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        minZoom: 5,
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>'
+      }).addTo(radarMap);
+      window.L.circleMarker([47.0406, 9.0680], {
+        radius: 6,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#3d7048",
+        fillOpacity: 1
+      }).addTo(radarMap).bindTooltip("Glarus");
+    } else {
+      window.setTimeout(() => radarMap.invalidateSize({ pan: false }), 100);
+    }
+
+    if (radarLoaded || radarLoading) return;
+    radarLoading = true;
+    radarStatus.dataset.state = "loading";
+    radarStatus.textContent = "Radardaten werden geladen…";
+    try {
+      const response = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+      if (!response.ok) {
+        throw new Error(`RainViewer antwortete mit HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      const host = new URL(data.host);
+      if (host.protocol !== "https:" || host.hostname !== "tilecache.rainviewer.com") {
+        throw new Error("RainViewer lieferte einen ungültigen Kartenserver.");
+      }
+      const frames = data.radar && Array.isArray(data.radar.past)
+        ? data.radar.past.filter((frame) =>
+          Number.isInteger(frame.time) &&
+          typeof frame.path === "string" &&
+          /^\/v\d+\/radar\/[A-Za-z0-9_-]+$/.test(frame.path))
+          .sort((first, second) => first.time - second.time)
+        : [];
+      if (!frames.length) {
+        throw new Error("RainViewer lieferte keine verfügbaren Radaraufnahmen.");
+      }
+
+      radarHost = host.origin;
+      radarFrames = frames;
+      radarTimeline.max = String(frames.length - 1);
+      radarTimeline.disabled = frames.length < 2;
+      radarLayerToggle.disabled = false;
+      radarPlayButton.disabled = frames.length < 2;
+      radarLoaded = true;
+      setRadarFrame(frames.length - 1);
+      radarStatus.dataset.state = "loaded";
+      radarStatus.textContent =
+        `Radar geladen · ${frames.length} Aufnahmen aus den vergangenen zwei Stunden.`;
+    } catch (error) {
+      radarStatus.dataset.state = "error";
+      radarStatus.textContent = "Wetterradar derzeit nicht verfügbar.";
+      console.error("Wetterradar konnte nicht geladen werden.", error);
+    } finally {
+      radarLoading = false;
+    }
+  };
+
+  radarTimeline.addEventListener("input", () => {
+    setRadarFrame(Number(radarTimeline.value));
+  });
+  radarLayerToggle.addEventListener("click", () => {
+    if (!radarMap || !radarLayer) return;
+    radarVisible = !radarVisible;
+    if (radarVisible) {
+      radarLayer.addTo(radarMap);
+      radarLayerToggle.textContent = "Radar ausblenden";
+    } else {
+      radarMap.removeLayer(radarLayer);
+      radarLayerToggle.textContent = "Radar einblenden";
+    }
+    radarLayerToggle.setAttribute("aria-pressed", String(radarVisible));
+  });
+  radarPlayButton.addEventListener("click", () => {
+    if (radarPlaybackTimer !== null) {
+      stopRadarPlayback();
+      return;
+    }
+    if (radarFrames.length < 2) return;
+    radarPlayButton.textContent = "⏸ Pause";
+    radarPlayButton.setAttribute("aria-pressed", "true");
+    radarPlaybackTimer = window.setInterval(() => {
+      const nextIndex = (Number(radarTimeline.value) + 1) % radarFrames.length;
+      setRadarFrame(nextIndex);
+    }, 800);
+  });
+  viewButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.dataset.view === "radar") {
+        initializeRadar();
+      } else {
+        stopRadarPlayback();
+      }
+    });
+  });
+
   if (!cfg || !cfg.supabaseUrl || !cfg.supabaseAnonKey ||
       cfg.supabaseUrl.includes("DEIN-PROJEKT")) {
     errorEl.textContent = "Bitte website/config.js mit deinen Supabase-Projektdaten konfigurieren.";
@@ -141,6 +296,11 @@
   const historyTitle = document.getElementById("temperature-chart-title");
   const historyDescription = document.getElementById("temperature-chart-description");
   const svgNamespace = "http://www.w3.org/2000/svg";
+  const maxRoomGapMs = 4 * 30 * 1000;
+  let openMeteoHourlyCache = null;
+  let openMeteoHourlyCacheTime = 0;
+  let openMeteoHourlyPromise = null;
+  let openMeteoWeatherLoaded = false;
   let historyRequestId = 0;
   let loadedHistoryPeriod = null;
   let selectedHistoryPeriod = "day";
@@ -155,16 +315,25 @@
     return element;
   };
 
-  const renderTemperatureChart = (points, period) => {
-    const values = points.flatMap((point) => [point.weather, point.room])
+  const renderTemperatureChart = (
+    weatherPoints, roomPoints, period, periodStart, periodEnd
+  ) => {
+    const values = [...weatherPoints, ...roomPoints]
+      .map((point) => point.value)
       .filter((value) => value !== null);
     const width = Math.max(300, Math.round(historyChart.getBoundingClientRect().width));
     const height = 320;
     const plot = { left: 52, right: width - 18, top: 24, bottom: height - 42 };
+    const axisFormatter = period === "day"
+      ? new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit" })
+      : new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "2-digit" });
+    const pointTimeFormatter = new Intl.DateTimeFormat("de-CH", {
+      dateStyle: "short", timeStyle: "short"
+    });
     const minValue = Math.floor(Math.min(...values) - 1);
     const maxValue = Math.ceil(Math.max(...values) + 1);
-    const x = (index) => plot.left +
-      (index / Math.max(points.length - 1, 1)) * (plot.right - plot.left);
+    const x = (timestamp) => plot.left +
+      ((timestamp - periodStart) / (periodEnd - periodStart)) * (plot.right - plot.left);
     const y = (value) => plot.top +
       ((maxValue - value) / (maxValue - minValue)) * (plot.bottom - plot.top);
 
@@ -174,7 +343,7 @@
       ? "Temperaturverlauf der letzten 24 Stunden"
       : "Temperaturverlauf der letzten 7 Tage";
     historyDescription.textContent =
-      "Stündliche beziehungsweise tägliche Temperaturmesspunkte von Wetterstation und Raumsensor.";
+      "Lückenlose stündliche Open-Meteo-Werte und gespeicherte Messungen des Raumsensors.";
     historyChart.append(svgElement("text", {
       x: plot.left, y: 14, class: "chart-axis-text"
     }, "°C"));
@@ -194,46 +363,183 @@
       );
     }
 
-    const labelIndexes = period === "day"
-      ? [0, 4, 8, 12, 16, 20, points.length - 1]
-      : points.map((_, index) => index);
-    labelIndexes.forEach((index) => {
-      if (index < 0 || index >= points.length) return;
+    const tickCount = period === "day" ? 6 : 7;
+    for (let tick = 0; tick <= tickCount; tick += 1) {
+      const timestamp = periodStart + ((periodEnd - periodStart) * tick) / tickCount;
       historyChart.append(svgElement("text", {
-        x: x(index), y: height - 12, "text-anchor": "middle",
+        x: x(timestamp), y: height - 12, "text-anchor": "middle",
         class: "chart-axis-text"
-      }, points[index].label));
-    });
+      }, axisFormatter.format(new Date(timestamp))));
+    }
 
     const series = [
-      { key: "weather", name: "Wetterstation", className: "weather" },
-      { key: "room", name: "Raumsensor", className: "room" },
+      { points: weatherPoints, name: "Open-Meteo", className: "weather" },
+      { points: roomPoints, name: "Raumsensor", className: "room" },
     ];
-    series.forEach(({ key, name, className }) => {
+    series.forEach(({ points: seriesPoints, name, className }) => {
       let path = "";
       let segmentStarted = false;
-      points.forEach((point, index) => {
-        const value = point[key];
-        if (value === null) {
+      let previousTimestamp = null;
+      seriesPoints.forEach((point) => {
+        const value = point.value;
+        if (value === null || point.timestamp === null) {
           segmentStarted = false;
+          previousTimestamp = null;
           return;
         }
-        path += `${segmentStarted ? "L" : "M"}${x(index)},${y(value)} `;
+        if (className === "room" && previousTimestamp !== null &&
+            point.timestamp - previousTimestamp > maxRoomGapMs) {
+          segmentStarted = false;
+        }
+        path += `${segmentStarted ? "L" : "M"}${x(point.timestamp)},${y(value)} `;
         segmentStarted = true;
+        previousTimestamp = point.timestamp;
       });
       if (path) {
         historyChart.append(svgElement("path", {
           d: path.trim(), class: `chart-series chart-series-${className}`
         }));
       }
-      points.forEach((point, index) => {
-        if (point[key] === null) return;
-        historyChart.append(svgElement("circle", {
-          cx: x(index), cy: y(point[key]), r: 3.5,
-          class: `chart-point chart-point-${className}`,
-          "aria-label": `${name}: ${point[key].toFixed(1)} °C`
-        }));
+      const markerStride = className === "weather" && period === "week"
+        ? seriesPoints.length
+        : Math.max(1, Math.ceil(seriesPoints.length / 120));
+      let latestPointIndex = -1;
+      seriesPoints.forEach((point, index) => {
+        if (point.value !== null && point.timestamp !== null) latestPointIndex = index;
       });
+      let lastMarkerX = Number.NEGATIVE_INFINITY;
+      seriesPoints.forEach((point, index) => {
+        const isLatestPoint = index === latestPointIndex;
+        if (index % markerStride !== 0 && !isLatestPoint) return;
+        if (point.value === null || point.timestamp === null) return;
+        const pointX = x(point.timestamp);
+        if (pointX - lastMarkerX < 12 && !isLatestPoint) return;
+        historyChart.append(svgElement("circle", {
+          cx: pointX, cy: y(point.value), r: 3.5,
+          class: `chart-point chart-point-${className}`,
+          "aria-label": `${name}, ${pointTimeFormatter.format(new Date(point.timestamp))}: ${point.value.toFixed(1)} °C`
+        }));
+        lastMarkerX = pointX;
+      });
+    });
+  };
+
+  const loadOpenMeteoHourlyHistory = async () => {
+    if (openMeteoHourlyCache &&
+        Date.now() - openMeteoHourlyCacheTime < 10 * 60 * 1000) {
+      return openMeteoHourlyCache;
+    }
+    if (!openMeteoHourlyPromise) {
+      const params = new URLSearchParams({
+        latitude: "47.0406",
+        longitude: "9.0680",
+        current: "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m",
+        hourly: "temperature_2m",
+        past_days: "7",
+        forecast_days: "1",
+        timezone: "Europe/Zurich",
+        timeformat: "unixtime"
+      });
+      openMeteoHourlyPromise = (async () => {
+        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+        if (!response.ok) {
+          throw new Error(`Open-Meteo antwortete mit HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+        const times = data.hourly && data.hourly.time;
+        const temperatures = data.hourly && data.hourly.temperature_2m;
+        const current = data.current;
+        if (!Array.isArray(times) || !Array.isArray(temperatures) ||
+            times.length !== temperatures.length ||
+            !times.every((time, index) => Number.isInteger(time) &&
+              (index === 0 || time - times[index - 1] === 3600)) ||
+            !temperatures.every((value) => value === null || Number.isFinite(value)) ||
+            !current || !Number.isFinite(current.temperature_2m) ||
+            !Number.isFinite(current.relative_humidity_2m) ||
+            !Number.isFinite(current.weather_code) ||
+            !Number.isFinite(current.wind_speed_10m)) {
+          throw new Error("Open-Meteo lieferte keine gültige Stundenreihe.");
+        }
+        return {
+          points: times.map((time, index) => ({
+            timestamp: time * 1000,
+            value: temperatures[index]
+          })),
+          current
+        };
+      })().then((points) => {
+        openMeteoHourlyCache = points;
+        openMeteoHourlyCacheTime = Date.now();
+        return points;
+      }).finally(() => {
+        openMeteoHourlyPromise = null;
+      });
+    }
+    return openMeteoHourlyPromise;
+  };
+
+  const fetchOpenMeteoHistory = async (periodStart, periodEnd) => {
+    const { points: hourlyPoints } = await loadOpenMeteoHourlyHistory();
+    const points = hourlyPoints.filter((point) =>
+      point.timestamp >= periodStart && point.timestamp <= periodEnd);
+    if (points.length < 2) {
+      throw new Error("Open-Meteo lieferte nicht genügend Messpunkte für den Zeitraum.");
+    }
+    return points;
+  };
+
+  const fetchRoomTemperatureHistory = async (periodStart, periodEnd) => {
+    const pageSize = 1000;
+    const buildQuery = (withCount) => {
+      const table = db.from("station_status");
+      const selection = withCount
+        ? table.select("id, created_at, room_temperature, room_climate_valid", { count: "exact" })
+        : table.select("id, created_at, room_temperature, room_climate_valid");
+      return selection
+        .eq("device_id", "glarus-station")
+        .gte("created_at", new Date(periodStart).toISOString())
+        .lte("created_at", new Date(periodEnd).toISOString())
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+    };
+
+    const { data: firstPage, error, count } = await buildQuery(true)
+      .range(0, pageSize - 1);
+    if (error) throw error;
+    if (!Array.isArray(firstPage) || !Number.isInteger(count)) {
+      throw new Error("Die Datenbank lieferte eine ungültige Temperaturhistorie.");
+    }
+
+    const rows = [...firstPage];
+    const pageOffsets = [];
+    for (let offset = pageSize; offset < count; offset += pageSize) {
+      pageOffsets.push(offset);
+    }
+    const pagesPerBatch = 4;
+    for (let index = 0; index < pageOffsets.length; index += pagesPerBatch) {
+      const pages = await Promise.all(pageOffsets.slice(index, index + pagesPerBatch)
+        .map(async (offset) => {
+          const result = await buildQuery(false).range(offset, offset + pageSize - 1);
+          if (result.error) throw result.error;
+          if (!Array.isArray(result.data)) {
+            throw new Error("Die Datenbank lieferte eine ungültige Temperaturseite.");
+          }
+          return result.data;
+        }));
+      pages.forEach((page) => rows.push(...page));
+    }
+
+    return rows.map((row) => {
+      const timestamp = Date.parse(row.created_at);
+      if (!Number.isFinite(timestamp) ||
+          (row.room_climate_valid && !Number.isFinite(row.room_temperature))) {
+        throw new Error("Die Datenbank lieferte einen ungültigen Raumsensor-Messwert.");
+      }
+      return {
+        timestamp,
+        value: row.room_climate_valid ? row.room_temperature : null
+      };
     });
   };
 
@@ -248,53 +554,57 @@
     historyStatus.textContent = "Temperaturverlauf wird geladen…";
 
     const now = Date.now();
-    const bucketSize = period === "day" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-    const bucketCount = period === "day" ? 24 : 7;
-    const firstBucket = now - bucketSize * bucketCount;
-    const labelFormatter = period === "day"
-      ? new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit" })
-      : new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "2-digit" });
+    const periodSpan = (period === "day" ? 24 : 7 * 24) * 60 * 60 * 1000;
+    const periodStart = now - periodSpan;
+    const openMeteoPromise = fetchOpenMeteoHistory(periodStart, now).then(
+      (points) => ({ points, error: null }),
+      (error) => ({ points: [], error })
+    );
 
     try {
-      const points = await Promise.all(Array.from({ length: bucketCount }, async (_, index) => {
-        const start = firstBucket + bucketSize * index;
-        const end = Math.min(start + bucketSize, now);
-        const { data, error } = await db
-          .from("station_status")
-          .select("temperature, weather_valid, room_temperature, room_climate_valid")
-          .eq("device_id", "glarus-station")
-          .gte("created_at", new Date(start).toISOString())
-          .lt("created_at", new Date(end).toISOString())
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (error) throw error;
-        return {
-          label: labelFormatter.format(new Date(start)),
-          weather: data && data.weather_valid &&
-            Number.isFinite(data.temperature) ? data.temperature : null,
-          room: data && data.room_climate_valid &&
-            Number.isFinite(data.room_temperature) ? data.room_temperature : null,
-        };
-      }));
+      const [weatherResult, roomPoints] = await Promise.all([
+        openMeteoPromise,
+        fetchRoomTemperatureHistory(periodStart, now)
+      ]);
 
       if (requestId !== historyRequestId) return;
-      const measuredBuckets = points.filter((point) =>
-        point.weather !== null || point.room !== null).length;
-      if (measuredBuckets === 0) {
+      if (weatherResult.error) {
+        console.error("Open-Meteo-Verlauf konnte nicht geladen werden.", weatherResult.error);
+      }
+      const measuredRoomPoints = roomPoints.filter((point) => point.value !== null).length;
+      if (weatherResult.points.length === 0 && measuredRoomPoints === 0) {
+        if (weatherResult.error) {
+          historyStatus.textContent =
+            "Open-Meteo konnte nicht geladen werden. Bitte später erneut versuchen.";
+          loadedHistoryPeriod = null;
+          return;
+        }
         historyStatus.textContent = "Für diesen Zeitraum sind noch keine Temperaturdaten gespeichert.";
         loadedHistoryPeriod = null;
         return;
       }
 
-      renderedHistory = points;
+      renderedHistory = {
+        weatherPoints: weatherResult.points,
+        roomPoints,
+        period,
+        start: periodStart,
+        end: now
+      };
       historyChart.removeAttribute("hidden");
-      renderTemperatureChart(points, period);
-      historyStatus.hidden = measuredBuckets >= Math.ceil(bucketCount / 2);
-      if (!historyStatus.hidden) {
+      renderTemperatureChart(
+        weatherResult.points, roomPoints, period, periodStart, now
+      );
+      if (weatherResult.error) {
+        historyStatus.hidden = false;
         historyStatus.textContent =
-          "Für diesen Zeitraum sind nur wenige Messpunkte gespeichert. Mit weiteren Messungen wird der Verlauf aussagekräftiger.";
+          "Open-Meteo ist gerade nicht verfügbar; es werden nur gespeicherte Raumsensordaten gezeigt.";
+      } else if (measuredRoomPoints < (period === "day" ? 12 : 4)) {
+        historyStatus.hidden = false;
+        historyStatus.textContent =
+          "Die Open-Meteo-Stundenlinie ist durchgängig. Vom Raumsensor liegen nur wenige Messpunkte vor.";
+      } else {
+        historyStatus.hidden = true;
       }
       loadedHistoryPeriod = period;
     } catch (error) {
@@ -319,7 +629,13 @@
   });
   window.addEventListener("resize", () => {
     if (renderedHistory && !historyChart.hasAttribute("hidden")) {
-      renderTemperatureChart(renderedHistory, selectedHistoryPeriod);
+      renderTemperatureChart(
+        renderedHistory.weatherPoints,
+        renderedHistory.roomPoints,
+        renderedHistory.period,
+        renderedHistory.start,
+        renderedHistory.end
+      );
     }
   });
 
@@ -329,6 +645,180 @@
     document.querySelectorAll(`[data-bind="${id}"]`).forEach((element) => {
       element.textContent = value;
     });
+  };
+
+  const windowOpenSince = {};
+  const windowTimerStates = {};
+  const windowTimerAccuracy = {};
+  const windowTimerPending = {};
+  const windowTimerVersions = {};
+  const windowTimerNote = document.getElementById("window-timer-note");
+  let windowTimerRecoveryPending = 0;
+  const formatStopwatch = (milliseconds) => {
+    const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1000);
+    const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+    const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+    return `${hours}:${minutes}:${seconds}`;
+  };
+  const updateWindowTimerNote = () => {
+    if (windowTimerRecoveryPending) {
+      windowTimerNote.textContent = "Lüftungsdauer wird aus dem Messverlauf ermittelt…";
+    } else if ([1, 2, 3, 4].some((id) =>
+      windowTimerStates[id] === "open" && windowTimerAccuracy[id] === "fallback")) {
+      windowTimerNote.textContent = "Messverlauf nicht verfügbar · Dauer ab letzter Messung.";
+    } else if ([1, 2, 3, 4].some((id) =>
+      windowTimerStates[id] === "open" && windowTimerAccuracy[id] === "history-limit")) {
+      windowTimerNote.textContent = "≥ zeigt die Dauer seit der ältesten verfügbaren Messung.";
+    } else {
+      windowTimerNote.textContent = "Lüftungsdauer je offenem Fenster · aktualisiert jede Sekunde";
+    }
+  };
+  const updateWindowDurations = () => {
+    let openCount = 0;
+    [1, 2, 3, 4].forEach((id) => {
+      const duration = document.getElementById(`window-timer-display-${id}`);
+      const timerCard = document.querySelector(`[data-window-timer-card="${id}"]`);
+      const start = windowOpenSince[id];
+      if (windowTimerStates[id] !== "open" || !Number.isFinite(start)) {
+        timerCard.hidden = true;
+        return;
+      }
+
+      const prefix = windowTimerAccuracy[id] === "history-limit" ? "≥"
+        : windowTimerAccuracy[id] === "fallback" ? "~" : "";
+      const elapsed = `${prefix}${formatStopwatch(Date.now() - start)}`;
+      duration.textContent = elapsed;
+      duration.dateTime = new Date(start).toISOString();
+      timerCard.hidden = false;
+      openCount += 1;
+    });
+    const emptyMessage = document.getElementById("window-timer-empty");
+    const hasWindowStatus = [1, 2, 3, 4].some((id) => windowTimerStates[id]);
+    emptyMessage.textContent = openCount
+      ? `${openCount} ${openCount === 1 ? "Fenster lüftet" : "Fenster lüften"} gerade.`
+      : hasWindowStatus ? "Aktuell lüftet kein Fenster." : "Warte auf Fensterstatus…";
+  };
+  const findWindowOpenTimes = async (windowIds) => {
+    const pageSize = 1000;
+    const maximumPages = 24;
+    const unresolved = new Set(windowIds);
+    const startTimes = {};
+    let offset = 0;
+    let pages = 0;
+    while (unresolved.size && pages < maximumPages) {
+      const { data, error } = await db
+        .from("station_status")
+        .select("created_at, sensor1_detected, sensor2_detected, sensor3_detected, sensor4_detected, sender1_online, sender2_online")
+        .eq("device_id", "glarus-station")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      if (!Array.isArray(data)) {
+        throw new Error("Die Datenbank lieferte keinen gültigen Fensterverlauf.");
+      }
+      if (!data.length) {
+        break;
+      }
+
+      data.forEach((row) => {
+        const timestamp = Date.parse(row.created_at);
+        if (!Number.isFinite(timestamp)) {
+          throw new Error("Der Fensterverlauf enthält einen ungültigen Zeitstempel.");
+        }
+        Array.from(unresolved).forEach((id) => {
+          const senderOnline = id <= 2 ? row.sender1_online : row.sender2_online;
+          if (senderOnline === true && row[`sensor${id}_detected`] === false) {
+            startTimes[id] = timestamp;
+          } else {
+            unresolved.delete(id);
+          }
+        });
+      });
+
+      offset += data.length;
+      pages += 1;
+      if (data.length < pageSize) {
+        break;
+      }
+    }
+
+    return {
+      startTimes,
+      limitedIds: Array.from(unresolved)
+    };
+  };
+  const recoverWindowDurations = async (windowIds, observedAt, versions) => {
+    try {
+      const history = await findWindowOpenTimes(windowIds);
+      windowIds.forEach((id) => {
+        if (windowTimerStates[id] !== "open" || windowTimerVersions[id] !== versions[id]) return;
+        const start = history.startTimes[id];
+        if (Number.isFinite(start)) {
+          windowOpenSince[id] = start;
+          windowTimerAccuracy[id] = history.limitedIds.includes(id)
+            ? "history-limit" : "exact";
+        } else {
+          windowOpenSince[id] = observedAt;
+          windowTimerAccuracy[id] = "fallback";
+        }
+        windowTimerPending[id] = false;
+      });
+      windowTimerHistoryLimited = history.limitedIds.some((id) =>
+        windowTimerStates[id] === "open" && windowTimerVersions[id] === versions[id]);
+    } catch (error) {
+      console.error("Lüftungsdauer konnte nicht aus dem Messverlauf rekonstruiert werden.", error);
+      windowIds.forEach((id) => {
+        if (windowTimerStates[id] !== "open" || windowTimerVersions[id] !== versions[id]) return;
+        windowOpenSince[id] = observedAt;
+        windowTimerAccuracy[id] = "fallback";
+        windowTimerPending[id] = false;
+      });
+    } finally {
+      windowTimerRecoveryPending = Math.max(0, windowTimerRecoveryPending - 1);
+      updateWindowTimerNote();
+      updateWindowDurations();
+    }
+  };
+  window.setInterval(updateWindowDurations, 1000);
+
+  const refreshOverviewWeather = async () => {
+    try {
+      const { points, current } = await loadOpenMeteoHourlyHistory();
+      const now = Date.now();
+      const currentPoint = points.reduce((latest, point) =>
+        point.value !== null && point.timestamp <= now &&
+          (!latest || point.timestamp > latest.timestamp) ? point : latest, null);
+      if (!currentPoint) {
+        throw new Error("Open-Meteo lieferte keinen aktuellen Stundenwert.");
+      }
+
+      setText("temperature", `${currentPoint.value.toFixed(1)} °C`);
+      setText("humidity", `${current.relative_humidity_2m.toFixed(0)} %`);
+      setText("wind", `${current.wind_speed_10m.toFixed(1)} km/h`);
+      const visual = weatherVisualForCode(current.weather_code);
+      weatherIcon.textContent = visual.icon;
+      hero.dataset.weather = visual.condition;
+      setText("description", formatGermanText(describeWeatherCode(current.weather_code)));
+      openMeteoWeatherLoaded = true;
+      if (renderedHistory) {
+        renderedHistory.end = now;
+        renderedHistory.weatherPoints = points.filter((point) =>
+          point.timestamp >= renderedHistory.start && point.timestamp <= now);
+        if (!historyChart.hasAttribute("hidden")) {
+          renderTemperatureChart(
+            renderedHistory.weatherPoints,
+            renderedHistory.roomPoints,
+            renderedHistory.period,
+            renderedHistory.start,
+            renderedHistory.end
+          );
+        }
+      }
+    } catch (error) {
+      console.error("Open-Meteo-Temperatur für die Übersicht konnte nicht geladen werden.", error);
+    }
   };
 
   const formatGermanText = (value) => String(value)
@@ -344,6 +834,37 @@
     .replace(/\bstroemt\b/g, "strömt")
     .replace(/\baehnlich\b/g, "ähnlich")
     .replace(/\bmoeglich\b/g, "möglich");
+
+  const weatherIcon = document.getElementById("weather-icon");
+  const hero = document.querySelector(".hero");
+  const weatherVisualForCode = (code) => {
+    if (code === 0) return { condition: "sunny", icon: "☀️" };
+    if (code === 1 || code === 2) return { condition: "partly-cloudy", icon: "⛅" };
+    if (code === 3) return { condition: "cloudy", icon: "☁️" };
+    if (code === 45 || code === 48) return { condition: "fog", icon: "🌫️" };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+      return { condition: "rain", icon: "🌧️" };
+    }
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
+      return { condition: "snow", icon: "❄️" };
+    }
+    if (code >= 95) return { condition: "storm", icon: "⛈️" };
+    return { condition: "cloudy", icon: "☁️" };
+  };
+  const describeWeatherCode = (code) => {
+    if (code === 0) return "Sonnig";
+    if (code === 1) return "Meist sonnig";
+    if (code === 2) return "Teilweise wolkig";
+    if (code === 3) return "Bewölkt";
+    if (code === 45 || code === 48) return "Nebel";
+    if (code >= 51 && code <= 57) return "Nieselregen";
+    if (code >= 61 && code <= 67) return "Regen";
+    if (code >= 71 && code <= 77) return "Schneefall";
+    if (code >= 80 && code <= 82) return "Regenschauer";
+    if (code >= 85 && code <= 86) return "Schneeschauer";
+    if (code >= 95) return "Gewitter";
+    return "Unbekannt";
+  };
 
   async function refresh() {
     const { data, error } = await db
@@ -376,20 +897,77 @@
       { id: 3, closed: data.sensor3_detected, online: data.sender2_online },
       { id: 4, closed: data.sensor4_detected, online: data.sender2_online }
     ];
+    const observedAt = Date.parse(data.created_at);
+    const timerObservedAt = Number.isFinite(observedAt) ? observedAt : Date.now();
+    const recoveryIds = [];
+    const recoveryVersions = {};
+    let openCount = 0;
+    let closedCount = 0;
+    let offlineCount = 0;
     windows.forEach(({ id, closed, online }) => {
       const state = document.getElementById(`window${id}-state`);
       const visual = document.getElementById(`window${id}-visual`);
       const isOpen = online && !closed;
       const isClosed = online && closed;
-      state.textContent = !online ? "Offline" : isClosed ? "Geschlossen" : "Offen";
-      state.classList.toggle("is-open", isOpen);
-      state.classList.toggle("is-closed", isClosed);
-      state.classList.toggle("is-offline", !online);
-      visual.classList.toggle("is-open", isOpen);
-      visual.classList.toggle("is-closed", isClosed);
-      visual.classList.toggle("is-offline", !online);
-      visual.classList.remove("is-unknown");
+      const nextTimerState = !online ? "offline" : isClosed ? "closed" : "open";
+      const previousTimerState = windowTimerStates[id];
+      if (nextTimerState !== previousTimerState) {
+        windowTimerVersions[id] = (windowTimerVersions[id] ?? 0) + 1;
+        windowTimerStates[id] = nextTimerState;
+        windowTimerPending[id] = false;
+        windowTimerAccuracy[id] = "exact";
+        if (isOpen) {
+          windowOpenSince[id] = timerObservedAt;
+          if (previousTimerState !== "closed") {
+            windowTimerPending[id] = true;
+            recoveryIds.push(id);
+            recoveryVersions[id] = windowTimerVersions[id];
+          }
+        } else {
+          delete windowOpenSince[id];
+        }
+      }
+      const stateText = !online ? "Offline" : isClosed ? "Geschlossen" : "Offen";
+      if (isOpen) openCount += 1;
+      else if (isClosed) closedCount += 1;
+      else offlineCount += 1;
+
+      [state, document.getElementById(`overview-window${id}-state`)]
+        .filter(Boolean)
+        .forEach((stateLabel) => {
+          stateLabel.textContent = stateText;
+          stateLabel.classList.toggle("is-open", isOpen);
+          stateLabel.classList.toggle("is-closed", isClosed);
+          stateLabel.classList.toggle("is-offline", !online);
+        });
+      [visual, document.querySelector(`[data-window-overview="${id}"]`)]
+        .filter(Boolean)
+        .forEach((windowVisual) => {
+          windowVisual.classList.toggle("is-open", isOpen);
+          windowVisual.classList.toggle("is-closed", isClosed);
+          windowVisual.classList.toggle("is-offline", !online);
+          windowVisual.classList.remove("is-unknown");
+        });
     });
+    const windowSummary = document.getElementById("overview-window-summary");
+    if (windowSummary) {
+      windowSummary.textContent = offlineCount
+        ? `${openCount} offen · ${closedCount} geschlossen · ${offlineCount} offline`
+        : `${openCount} von 4 offen`;
+    }
+    if (recoveryIds.length) {
+      windowTimerRecoveryPending += 1;
+      updateWindowTimerNote();
+      void recoverWindowDurations(recoveryIds, timerObservedAt, recoveryVersions);
+    }
+    if (!windows.some(({ id, closed, online }) =>
+      online && !closed && windowTimerStates[id] === "open")) {
+      [1, 2, 3, 4].forEach((id) => {
+        windowTimerAccuracy[id] = "exact";
+      });
+    }
+    updateWindowTimerNote();
+    updateWindowDurations();
     setText("count1", data.sensor1_count ?? 0);
     setText("count2", data.sensor2_count ?? 0);
     setText("count3", data.sensor3_count ?? 0);
@@ -399,10 +977,15 @@
     setText("updated", new Date(data.created_at).toLocaleString("de-CH"));
 
     if (data.weather_valid) {
-      setText("temperature", `${Number(data.temperature).toFixed(1)} °C`);
-      setText("description", formatGermanText(data.weather_description ?? "Wetterdaten"));
-      setText("humidity", `${Number(data.humidity).toFixed(0)} %`);
-      setText("wind", `${Number(data.wind_speed).toFixed(1)} km/h`);
+      if (!openMeteoWeatherLoaded) {
+        setText("temperature", `${Number(data.temperature).toFixed(1)} °C`);
+        setText("humidity", `${Number(data.humidity).toFixed(0)} %`);
+        setText("wind", `${Number(data.wind_speed).toFixed(1)} km/h`);
+        setText("description", formatGermanText(data.weather_description ?? "Wetterdaten"));
+        const visual = weatherVisualForCode(data.weather_code);
+        weatherIcon.textContent = visual.icon;
+        hero.dataset.weather = visual.condition;
+      }
     }
     if (data.room_climate_valid) {
       setText("room-temperature", `${Number(data.room_temperature).toFixed(1)} °C`);
@@ -416,5 +999,7 @@
   }
 
   refresh();
+  refreshOverviewWeather();
   setInterval(refresh, 10000);
+  setInterval(refreshOverviewWeather, 10 * 60 * 1000);
 })();
