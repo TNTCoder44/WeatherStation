@@ -217,10 +217,11 @@ tbody td { color: #28392e; font-weight: 650; }
 .chart-card { margin-top: 16px; padding: 22px; }
 .chart-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .chart-heading h2 { margin: 5px 0 0; font-size: 1.15rem; letter-spacing: -.025em; }
-.chart-periods { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); }
-.chart-periods button { padding: 7px 11px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; }
-.chart-periods button[aria-pressed="true"] { background: var(--surface); color: inherit; box-shadow: 0 1px 4px rgba(30, 50, 35, .14); }
-.chart-periods button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.chart-metrics,.chart-periods { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); }
+.chart-metrics button,.chart-periods button { padding: 7px 11px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; }
+.chart-metrics button[aria-pressed="true"],.chart-periods button[aria-pressed="true"] { background: var(--surface); color: inherit; box-shadow: 0 1px 4px rgba(30, 50, 35, .14); }
+.chart-metrics button:focus-visible,.chart-periods button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 18px; margin: 19px 0 4px; color: var(--muted); font-size: .78rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .legend-swatch { width: 10px; height: 10px; border-radius: 50%; }
@@ -298,6 +299,7 @@ tbody td { color: #28392e; font-weight: 650; }
   .project-documentation { align-items: flex-start; flex-direction: column; }
   .chart-card { padding: 18px 14px; }
   .chart-heading { align-items: flex-start; flex-direction: column; }
+  .chart-controls { justify-content: flex-start; width: 100%; }
   .temperature-chart { height: 290px; }
   .sensor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recommendation { grid-template-columns: auto 1fr; }
@@ -408,6 +410,8 @@ tbody td { color: #28392e; font-weight: 650; }
 :root[data-theme="dark"] .chart-point-room { stroke: #efbd72; }
 :root[data-theme="dark"] .legend-swatch.weather { background: #a7d49e; }
 :root[data-theme="dark"] .legend-swatch.room { background: #efbd72; }
+:root[data-theme="dark"] .chart-metrics button[aria-pressed="true"],
+:root[data-theme="dark"] .chart-periods button[aria-pressed="true"] { color: #f3f8f3; }
 :root[data-theme="dark"] .window-state.is-open { color: #fbbf24; }
 :root[data-theme="dark"] .window-state.is-closed { color: #a7f3b4; }
 :root[data-theme="dark"] .window-state.is-offline { color: #a2b5a4; }

@@ -293,8 +293,10 @@
   const historyStatus = document.getElementById("history-status");
   const historyChart = document.getElementById("temperature-chart");
   const historyButtons = Array.from(document.querySelectorAll("[data-history-period]"));
+  const historyMetricButtons = Array.from(document.querySelectorAll("[data-history-metric]"));
   const historyTitle = document.getElementById("temperature-chart-title");
   const historyDescription = document.getElementById("temperature-chart-description");
+  const historyChartLabel = document.getElementById("history-chart-label");
   const svgNamespace = "http://www.w3.org/2000/svg";
   const maxRoomGapMs = 4 * 30 * 1000;
   let openMeteoHourlyCache = null;
@@ -303,7 +305,9 @@
   let openMeteoWeatherLoaded = false;
   let historyRequestId = 0;
   let loadedHistoryPeriod = null;
+  let loadedHistoryMetric = null;
   let selectedHistoryPeriod = "day";
+  let selectedHistoryMetric = "temperature";
   let renderedHistory = null;
 
   const svgElement = (name, attributes, text) => {
@@ -315,9 +319,11 @@
     return element;
   };
 
-  const renderTemperatureChart = (
-    weatherPoints, roomPoints, period, periodStart, periodEnd
+  const renderClimateChart = (
+    weatherPoints, roomPoints, metric, period, periodStart, periodEnd
   ) => {
+    const isHumidity = metric === "humidity";
+    const unit = isHumidity ? "%" : "°C";
     const values = [...weatherPoints, ...roomPoints]
       .map((point) => point.value)
       .filter((value) => value !== null);
@@ -330,8 +336,8 @@
     const pointTimeFormatter = new Intl.DateTimeFormat("de-CH", {
       dateStyle: "short", timeStyle: "short"
     });
-    const minValue = Math.floor(Math.min(...values) - 1);
-    const maxValue = Math.ceil(Math.max(...values) + 1);
+    const minValue = isHumidity ? 0 : Math.floor(Math.min(...values) - 1);
+    const maxValue = isHumidity ? 100 : Math.ceil(Math.max(...values) + 1);
     const x = (timestamp) => plot.left +
       ((timestamp - periodStart) / (periodEnd - periodStart)) * (plot.right - plot.left);
     const y = (value) => plot.top +
@@ -339,14 +345,17 @@
 
     historyChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
     historyChart.replaceChildren(historyTitle, historyDescription);
-    historyTitle.textContent = period === "day"
-      ? "Temperaturverlauf der letzten 24 Stunden"
-      : "Temperaturverlauf der letzten 7 Tage";
+    const chartName = isHumidity ? "Luftfeuchtigkeitsverlauf" : "Temperaturverlauf";
+    const measurementName = isHumidity
+      ? "Luftfeuchtigkeitsmessungen" : "Temperaturmessungen";
+    historyTitle.textContent =
+      `${chartName} der letzten ${period === "day" ? "24 Stunden" : "7 Tage"}`;
+    historyChartLabel.textContent = chartName.toLocaleUpperCase("de-CH");
     historyDescription.textContent =
-      "Lückenlose stündliche Open-Meteo-Werte und gespeicherte Messungen des Raumsensors.";
+      `Stündliche Open-Meteo-Werte und gespeicherte ${measurementName} des Raumsensors.`;
     historyChart.append(svgElement("text", {
       x: plot.left, y: 14, class: "chart-axis-text"
-    }, "°C"));
+    }, unit));
 
     for (let tick = 0; tick <= 4; tick += 1) {
       const value = maxValue - ((maxValue - minValue) * tick) / 4;
@@ -359,7 +368,7 @@
         svgElement("text", {
           x: plot.left - 10, y: tickY + 4, "text-anchor": "end",
           class: "chart-axis-text"
-        }, value.toFixed(1)),
+        }, isHumidity ? value.toFixed(0) : value.toFixed(1)),
       );
     }
 
@@ -417,7 +426,7 @@
         historyChart.append(svgElement("circle", {
           cx: pointX, cy: y(point.value), r: 3.5,
           class: `chart-point chart-point-${className}`,
-          "aria-label": `${name}, ${pointTimeFormatter.format(new Date(point.timestamp))}: ${point.value.toFixed(1)} °C`
+          "aria-label": `${name}, ${pointTimeFormatter.format(new Date(point.timestamp))}: ${point.value.toFixed(1)} ${unit}`
         }));
         lastMarkerX = pointX;
       });
@@ -434,7 +443,7 @@
         latitude: "47.0406",
         longitude: "9.0680",
         current: "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m",
-        hourly: "temperature_2m",
+        hourly: "temperature_2m,relative_humidity_2m",
         past_days: "7",
         forecast_days: "1",
         timezone: "Europe/Zurich",
@@ -449,12 +458,16 @@
         const data = await response.json();
         const times = data.hourly && data.hourly.time;
         const temperatures = data.hourly && data.hourly.temperature_2m;
+        const humidities = data.hourly && data.hourly.relative_humidity_2m;
         const current = data.current;
         if (!Array.isArray(times) || !Array.isArray(temperatures) ||
-            times.length !== temperatures.length ||
+            !Array.isArray(humidities) || times.length !== temperatures.length ||
+            times.length !== humidities.length ||
             !times.every((time, index) => Number.isInteger(time) &&
               (index === 0 || time - times[index - 1] === 3600)) ||
             !temperatures.every((value) => value === null || Number.isFinite(value)) ||
+            !humidities.every((value) => value === null ||
+              (Number.isFinite(value) && value >= 0 && value <= 100)) ||
             !current || !Number.isFinite(current.temperature_2m) ||
             !Number.isFinite(current.relative_humidity_2m) ||
             !Number.isFinite(current.weather_code) ||
@@ -462,9 +475,13 @@
           throw new Error("Open-Meteo lieferte keine gültige Stundenreihe.");
         }
         return {
-          points: times.map((time, index) => ({
+          temperaturePoints: times.map((time, index) => ({
             timestamp: time * 1000,
             value: temperatures[index]
+          })),
+          humidityPoints: times.map((time, index) => ({
+            timestamp: time * 1000,
+            value: humidities[index]
           })),
           current
         };
@@ -479,23 +496,25 @@
     return openMeteoHourlyPromise;
   };
 
-  const fetchOpenMeteoHistory = async (periodStart, periodEnd) => {
-    const { points: hourlyPoints } = await loadOpenMeteoHourlyHistory();
+  const fetchOpenMeteoHistory = async (periodStart, periodEnd, metric) => {
+    const hourly = await loadOpenMeteoHourlyHistory();
+    const hourlyPoints = metric === "humidity"
+      ? hourly.humidityPoints : hourly.temperaturePoints;
     const points = hourlyPoints.filter((point) =>
       point.timestamp >= periodStart && point.timestamp <= periodEnd);
     if (points.length < 2) {
-      throw new Error("Open-Meteo lieferte nicht genügend Messpunkte für den Zeitraum.");
+      throw new Error(`Open-Meteo lieferte nicht genügend ${metric === "humidity" ? "Luftfeuchtigkeits" : "Temperatur"}messpunkte für den Zeitraum.`);
     }
     return points;
   };
 
-  const fetchRoomTemperatureHistory = async (periodStart, periodEnd) => {
+  const fetchRoomClimateHistory = async (periodStart, periodEnd) => {
     const pageSize = 1000;
     const buildQuery = (withCount) => {
       const table = db.from("station_status");
       const selection = withCount
-        ? table.select("id, created_at, room_temperature, room_climate_valid", { count: "exact" })
-        : table.select("id, created_at, room_temperature, room_climate_valid");
+        ? table.select("id, created_at, room_temperature, room_humidity, room_climate_valid", { count: "exact" })
+        : table.select("id, created_at, room_temperature, room_humidity, room_climate_valid");
       return selection
         .eq("device_id", "glarus-station")
         .gte("created_at", new Date(periodStart).toISOString())
@@ -508,7 +527,7 @@
       .range(0, pageSize - 1);
     if (error) throw error;
     if (!Array.isArray(firstPage) || !Number.isInteger(count)) {
-      throw new Error("Die Datenbank lieferte eine ungültige Temperaturhistorie.");
+      throw new Error("Die Datenbank lieferte eine ungültige Raumklima-Historie.");
     }
 
     const rows = [...firstPage];
@@ -523,49 +542,71 @@
           const result = await buildQuery(false).range(offset, offset + pageSize - 1);
           if (result.error) throw result.error;
           if (!Array.isArray(result.data)) {
-            throw new Error("Die Datenbank lieferte eine ungültige Temperaturseite.");
+            throw new Error("Die Datenbank lieferte eine ungültige Raumklima-Seite.");
           }
           return result.data;
         }));
       pages.forEach((page) => rows.push(...page));
     }
 
-    return rows.map((row) => {
+    const parsedRows = rows.map((row) => {
       const timestamp = Date.parse(row.created_at);
       if (!Number.isFinite(timestamp) ||
-          (row.room_climate_valid && !Number.isFinite(row.room_temperature))) {
+          (row.room_climate_valid &&
+            !Number.isFinite(row.room_temperature)) ||
+          (row.room_climate_valid && row.room_humidity !== null &&
+            row.room_humidity !== undefined &&
+            (!Number.isFinite(row.room_humidity) ||
+             row.room_humidity < 0 || row.room_humidity > 100))) {
         throw new Error("Die Datenbank lieferte einen ungültigen Raumsensor-Messwert.");
       }
       return {
         timestamp,
-        value: row.room_climate_valid ? row.room_temperature : null
+        temperature: row.room_climate_valid ? row.room_temperature : null,
+        humidity: row.room_climate_valid && Number.isFinite(row.room_humidity)
+          ? row.room_humidity : null
       };
     });
+    const toPoints = (metric) => parsedRows.map((row) => ({
+      timestamp: row.timestamp,
+      value: row[metric]
+    }));
+    return {
+      temperaturePoints: toPoints("temperature"),
+      humidityPoints: toPoints("humidity")
+    };
   };
 
-  const loadTemperatureHistory = async (period) => {
+  const loadClimateHistory = async (period, metric) => {
     const requestId = ++historyRequestId;
     selectedHistoryPeriod = period;
+    selectedHistoryMetric = metric;
     historyButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === period));
     });
+    historyMetricButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.historyMetric === metric));
+    });
     historyChart.setAttribute("hidden", "");
     historyStatus.hidden = false;
-    historyStatus.textContent = "Temperaturverlauf wird geladen…";
+    const metricName = metric === "humidity" ? "Luftfeuchtigkeit" : "Temperatur";
+    historyStatus.textContent = `${metricName} wird geladen…`;
 
     const now = Date.now();
     const periodSpan = (period === "day" ? 24 : 7 * 24) * 60 * 60 * 1000;
     const periodStart = now - periodSpan;
-    const openMeteoPromise = fetchOpenMeteoHistory(periodStart, now).then(
+    const openMeteoPromise = fetchOpenMeteoHistory(periodStart, now, metric).then(
       (points) => ({ points, error: null }),
       (error) => ({ points: [], error })
     );
 
     try {
-      const [weatherResult, roomPoints] = await Promise.all([
+      const [weatherResult, roomHistory] = await Promise.all([
         openMeteoPromise,
-        fetchRoomTemperatureHistory(periodStart, now)
+        fetchRoomClimateHistory(periodStart, now)
       ]);
+      const roomPoints = metric === "humidity"
+        ? roomHistory.humidityPoints : roomHistory.temperaturePoints;
 
       if (requestId !== historyRequestId) return;
       if (weatherResult.error) {
@@ -577,23 +618,29 @@
           historyStatus.textContent =
             "Open-Meteo konnte nicht geladen werden. Bitte später erneut versuchen.";
           loadedHistoryPeriod = null;
+          loadedHistoryMetric = null;
           return;
         }
-        historyStatus.textContent = "Für diesen Zeitraum sind noch keine Temperaturdaten gespeichert.";
+        const metricDataName = metric === "humidity"
+          ? "Luftfeuchtigkeitsdaten" : "Temperaturdaten";
+        historyStatus.textContent =
+          `Für diesen Zeitraum sind noch keine ${metricDataName} gespeichert.`;
         loadedHistoryPeriod = null;
+        loadedHistoryMetric = null;
         return;
       }
 
       renderedHistory = {
         weatherPoints: weatherResult.points,
         roomPoints,
+        metric,
         period,
         start: periodStart,
         end: now
       };
       historyChart.removeAttribute("hidden");
-      renderTemperatureChart(
-        weatherResult.points, roomPoints, period, periodStart, now
+      renderClimateChart(
+        weatherResult.points, roomPoints, metric, period, periodStart, now
       );
       if (weatherResult.error) {
         historyStatus.hidden = false;
@@ -607,31 +654,43 @@
         historyStatus.hidden = true;
       }
       loadedHistoryPeriod = period;
+      loadedHistoryMetric = metric;
     } catch (error) {
       if (requestId !== historyRequestId) return;
       historyStatus.textContent =
-        "Temperaturverlauf konnte nicht geladen werden. Bitte Verbindung und Datenbankzugriff prüfen.";
+        "Raumklima-Verlauf konnte nicht geladen werden. Bitte Verbindung und Datenbankzugriff prüfen.";
       loadedHistoryPeriod = null;
-      console.error("Temperaturverlauf konnte nicht geladen werden.", error);
+      loadedHistoryMetric = null;
+      console.error("Raumklima-Verlauf konnte nicht geladen werden.", error);
     }
   };
 
   historyButtons.forEach((button) => {
     button.addEventListener("click", () => {
       const period = button.dataset.historyPeriod;
-      if (period !== loadedHistoryPeriod) loadTemperatureHistory(period);
+      if (period !== loadedHistoryPeriod || selectedHistoryMetric !== loadedHistoryMetric) {
+        loadClimateHistory(period, selectedHistoryMetric);
+      }
+    });
+  });
+  historyMetricButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const metric = button.dataset.historyMetric;
+      if (metric !== loadedHistoryMetric) loadClimateHistory(selectedHistoryPeriod, metric);
     });
   });
   document.querySelector('[data-view="vergleich"]').addEventListener("click", () => {
-    if (loadedHistoryPeriod !== selectedHistoryPeriod) {
-      loadTemperatureHistory(selectedHistoryPeriod);
+    if (loadedHistoryPeriod !== selectedHistoryPeriod ||
+        loadedHistoryMetric !== selectedHistoryMetric) {
+      loadClimateHistory(selectedHistoryPeriod, selectedHistoryMetric);
     }
   });
   window.addEventListener("resize", () => {
     if (renderedHistory && !historyChart.hasAttribute("hidden")) {
-      renderTemperatureChart(
+      renderClimateChart(
         renderedHistory.weatherPoints,
         renderedHistory.roomPoints,
+        renderedHistory.metric,
         renderedHistory.period,
         renderedHistory.start,
         renderedHistory.end
@@ -785,9 +844,10 @@
 
   const refreshOverviewWeather = async () => {
     try {
-      const { points, current } = await loadOpenMeteoHourlyHistory();
+      const { temperaturePoints, humidityPoints, current } =
+        await loadOpenMeteoHourlyHistory();
       const now = Date.now();
-      const currentPoint = points.reduce((latest, point) =>
+      const currentPoint = temperaturePoints.reduce((latest, point) =>
         point.value !== null && point.timestamp <= now &&
           (!latest || point.timestamp > latest.timestamp) ? point : latest, null);
       if (!currentPoint) {
@@ -804,12 +864,15 @@
       openMeteoWeatherLoaded = true;
       if (renderedHistory) {
         renderedHistory.end = now;
-        renderedHistory.weatherPoints = points.filter((point) =>
+        const selectedWeatherPoints = renderedHistory.metric === "humidity"
+          ? humidityPoints : temperaturePoints;
+        renderedHistory.weatherPoints = selectedWeatherPoints.filter((point) =>
           point.timestamp >= renderedHistory.start && point.timestamp <= now);
         if (!historyChart.hasAttribute("hidden")) {
-          renderTemperatureChart(
+          renderClimateChart(
             renderedHistory.weatherPoints,
             renderedHistory.roomPoints,
+            renderedHistory.metric,
             renderedHistory.period,
             renderedHistory.start,
             renderedHistory.end

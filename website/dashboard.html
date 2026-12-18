@@ -263,12 +263,18 @@
         <article class="card chart-card">
           <div class="chart-heading">
             <div>
-              <p class="eyebrow">TEMPERATURVERLAUF</p>
+              <p id="history-chart-label" class="eyebrow">TEMPERATURVERLAUF</p>
               <h2>Open-Meteo und Raumsensor</h2>
             </div>
-            <div class="chart-periods" role="group" aria-label="Zeitraum des Temperaturverlaufs">
-              <button type="button" data-history-period="day" aria-pressed="true">24 Stunden</button>
-              <button type="button" data-history-period="week" aria-pressed="false">7 Tage</button>
+            <div class="chart-controls">
+              <div class="chart-metrics" role="group" aria-label="Messgrösse des Verlaufs">
+                <button type="button" data-history-metric="temperature" aria-pressed="true">Temperatur</button>
+                <button type="button" data-history-metric="humidity" aria-pressed="false">Luftfeuchtigkeit</button>
+              </div>
+              <div class="chart-periods" role="group" aria-label="Zeitraum des Verlaufs">
+                <button type="button" data-history-period="day" aria-pressed="true">24 Stunden</button>
+                <button type="button" data-history-period="week" aria-pressed="false">7 Tage</button>
+              </div>
             </div>
           </div>
           <div class="chart-legend" aria-label="Legende">
@@ -276,13 +282,13 @@
             <span><i class="legend-swatch room" aria-hidden="true"></i>Raumsensor</span>
           </div>
           <p id="history-status" class="chart-status" role="status" aria-live="polite">
-            Temperaturverlauf wird geladen…
+            Messverlauf wird geladen…
           </p>
           <svg id="temperature-chart" class="temperature-chart" role="img"
                aria-labelledby="temperature-chart-title temperature-chart-description" hidden>
             <title id="temperature-chart-title">Temperaturverlauf</title>
             <desc id="temperature-chart-description">
-              Stündliche Open-Meteo-Temperaturwerte und Messungen des Raumsensors.
+              Open-Meteo-Werte und gespeicherte Messungen des Raumsensors.
             </desc>
           </svg>
         </article>
