@@ -5,10 +5,24 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
 
 namespace {
 uint32_t lastUpload = 0;
 bool firstUpload = true;
+TaskHandle_t uploadTaskHandle = nullptr;
+SemaphoreHandle_t uploadMutex = nullptr;
+bool uploadPending = false;
+
+struct UploadSnapshot {
+  SensorSnapshot sensors;
+  WeatherData weather;
+  RoomClimateData roomClimate;
+};
+
+UploadSnapshot pendingUpload;
 
 bool upload(const SensorSnapshot& sensors, const WeatherData& weather,
             const RoomClimateData& roomClimate) {
@@ -80,18 +94,59 @@ bool upload(const SensorSnapshot& sensors, const WeatherData& weather,
   Serial.printf("[Cloud] Upload HTTP %d\n", status);
   return status >= 200 && status < 300;
 }
+
+void uploadWorker(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    while (true) {
+      UploadSnapshot snapshot;
+      xSemaphoreTake(uploadMutex, portMAX_DELAY);
+      const bool hasPendingUpload = uploadPending;
+      if (hasPendingUpload) {
+        snapshot = pendingUpload;
+        uploadPending = false;
+      }
+      xSemaphoreGive(uploadMutex);
+
+      if (!hasPendingUpload) break;
+      upload(snapshot.sensors, snapshot.weather, snapshot.roomClimate);
+    }
+  }
+}
 }
 
 namespace CloudManager {
 void begin() {
   firstUpload = true;
   lastUpload = 0;
+  uploadMutex = xSemaphoreCreateMutex();
+  if (uploadMutex == nullptr) {
+    Serial.println("[Cloud] Upload-Task Mutex konnte nicht erstellt werden.");
+    return;
+  }
+
+  const BaseType_t taskCreated = xTaskCreate(
+    uploadWorker, "cloud-upload", 12288, nullptr, 1, &uploadTaskHandle);
+  if (taskCreated != pdPASS) {
+    uploadTaskHandle = nullptr;
+    Serial.println("[Cloud] Upload-Hintergrundtask konnte nicht erstellt werden.");
+  }
 }
 void update(const SensorSnapshot& sensors, const WeatherData& weather,
             const RoomClimateData& roomClimate) {
   if (!firstUpload && millis() - lastUpload < Config::CLOUD_INTERVAL_MS) return;
   firstUpload = false;
   lastUpload = millis();
-  upload(sensors, weather, roomClimate);
+  if (uploadTaskHandle == nullptr) return;
+
+  xSemaphoreTake(uploadMutex, portMAX_DELAY);
+  pendingUpload.sensors = sensors;
+  pendingUpload.weather = weather;
+  pendingUpload.roomClimate = roomClimate;
+  uploadPending = true;
+  xSemaphoreGive(uploadMutex);
+
+  xTaskNotifyGive(uploadTaskHandle);
 }
 }

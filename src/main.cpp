@@ -107,15 +107,14 @@ void loop() {
                   static_cast<unsigned long>(rx.invalidSignal));
   }
 
-  WeatherManager::update();
-  RoomClimateManager::update(sensors, WeatherManager::data());
-
   const bool wifiConnected = WiFi.status() == WL_CONNECTED;
   const uint8_t channel = wifiConnected ? WiFi.channel() : 0;
-
   DisplayManager::update(sensors, WeatherManager::data(),
                          RoomClimateManager::data(),
                          wifiConnected, channel);
+
+  WeatherManager::update();
+  RoomClimateManager::update(sensors, WeatherManager::data());
 
   CloudManager::update(sensors, WeatherManager::data(),
                        RoomClimateManager::data());

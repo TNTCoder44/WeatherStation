@@ -13,8 +13,7 @@ enum Page { DASHBOARD, STATISTICS, WEATHER, SETTINGS, ROOM_CLIMATE };
 Page page = DASHBOARD;
 Page renderedPage = DASHBOARD;
 int requestedPage = -1;
-uint32_t lastTouch = 0;
-constexpr uint32_t TOUCH_COOLDOWN = 250;
+bool touchWasPressed = false;
 SensorSnapshot lastSensors{};
 WeatherData lastWeather{};
 RoomClimateData lastRoomClimate{};
@@ -463,14 +462,23 @@ void begin() {
 void update(const SensorSnapshot& s, const WeatherData& w,
             const RoomClimateData& room, bool wifiConnected,
             uint8_t wifiChannel) {
-  if (touch.touched() && millis() - lastTouch >= TOUCH_COOLDOWN) {
+  const bool touchPressed = touch.touched();
+  const bool newTouch = touchPressed && !touchWasPressed;
+  if (!touchPressed) {
+    touchWasPressed = false;
+  } else {
+    touchWasPressed = true;
+  }
+
+  if (newTouch) {
     TS_Point p = touch.getPoint();
     int x = constrain(map(p.x, Config::RAW_X_MIN, Config::RAW_X_MAX, 0, 240), 0, 239);
     int y = constrain(map(p.y, Config::RAW_Y_MIN, Config::RAW_Y_MAX, 0, 320), 0, 319);
-    if (y >= 278) {
+    Serial.printf("[TOUCH] raw=(%d,%d) pressure=%d screen=(%d,%d)\n",
+                  p.x, p.y, p.z, x, y);
+    if (y >= 260) {
       requestedPage = x / 48;
       page = static_cast<Page>(requestedPage);
-      lastTouch = millis();
     }
   }
 
