@@ -36,6 +36,8 @@ const ventilationCodes = new Set([
   "keep_closed_weather",
   "close_for_humidity",
   "keep_closed_humidity",
+  "close_for_cold",
+  "keep_closed_cold",
   "air_for_humidity",
   "open_for_humidity",
   "air_for_cooling",
