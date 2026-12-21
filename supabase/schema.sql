@@ -86,7 +86,7 @@ grant insert on public.station_status to service_role;
 
 create extension if not exists pg_cron;
 
--- Keep a rolling 24-hour window; the cleanup runs every 10 minutes.
+-- Delete expired rows every 10 minutes, but always retain the newest 100 rows.
 do $$
 declare
   existing_job_id bigint;
@@ -102,8 +102,21 @@ begin
   perform cron.schedule(
     'station-status-retention',
     '*/10 * * * *',
-    $job$delete from public.station_status
-         where created_at < now() - interval '24 hours'$job$
+    $job$with rows_to_keep as (
+           select id
+           from public.station_status
+           order by created_at desc, id desc
+           limit 100
+         ),
+         expired_rows as (
+           select id
+           from public.station_status
+           where created_at < now() - interval '24 hours'
+             and id not in (select id from rows_to_keep)
+         )
+         delete from public.station_status as status
+         using expired_rows
+         where status.id = expired_rows.id$job$
   );
 end
 $$;
