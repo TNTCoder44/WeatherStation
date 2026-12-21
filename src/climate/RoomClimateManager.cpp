@@ -2,24 +2,16 @@
 #include "Config.h"
 #include <DHT.h>
 #include <math.h>
-#include <string.h>
 
 namespace {
 DHT dht(Config::DHT_PIN, DHT11);
 RoomClimateData roomClimate;
 uint32_t lastDhtRead = 0;
 uint32_t lastRecommendationUpdate = 0;
-uint32_t candidateSince = 0;
-String candidateCode;
-String candidateText;
-bool hasCandidate = false;
 
 constexpr uint32_t DHT_READ_INTERVAL_MS = 23000UL;
-constexpr uint32_t RECOMMENDATION_INTERVAL_MS = 20000UL;
-constexpr uint32_t RECOMMENDATION_STABILITY_MS = 60000UL;
+constexpr uint32_t RECOMMENDATION_INTERVAL_MS = 1000UL;
 constexpr uint32_t WEATHER_MAX_AGE_MS = 30UL * 60UL * 1000UL;
-constexpr float HUMIDITY_DIFFERENCE_THRESHOLD = 2.0f;
-constexpr float HIGH_INDOOR_HUMIDITY = 60.0f;
 constexpr float HOT_ROOM_TEMPERATURE = 25.5f;
 constexpr float COLD_ROOM_TEMPERATURE = 16.0f;
 constexpr float TEMPERATURE_DIFFERENCE_THRESHOLD = 2.0f;
@@ -67,11 +59,17 @@ Recommendation calculateRecommendation(const SensorSnapshot& sensors,
     roomClimate.indoorAbsoluteHumidity - roomClimate.outdoorAbsoluteHumidity;
   roomClimate.humidityComparisonValid = true;
 
-  const float humidityDifference =
-    roomClimate.indoorOutdoorHumidityDifference;
   const bool windowStatusKnown =
     sensors.sender1Online && sensors.sender2Online;
   const bool openWindow = windowStatusKnown && anyWindowOpen(sensors);
+
+  if (roomClimate.temperature <= COLD_ROOM_TEMPERATURE) {
+    return openWindow
+      ? Recommendation{"close_for_cold",
+                       "Schliessen: Raumtemperatur ist zu niedrig"}
+      : Recommendation{"keep_closed_cold",
+                       "Geschlossen halten: Raumtemperatur ist zu niedrig"};
+  }
 
   if (isWetWeather(weather.weatherCode) ||
       weather.windSpeed >= STRONG_WIND_KMH) {
@@ -103,22 +101,12 @@ Recommendation calculateRecommendation(const SensorSnapshot& sensors,
   */
 
   if (roomClimate.temperature >= HOT_ROOM_TEMPERATURE &&
-      weather.temperature <=
-        roomClimate.temperature - TEMPERATURE_DIFFERENCE_THRESHOLD) {
+      weather.temperature <= roomClimate.temperature - TEMPERATURE_DIFFERENCE_THRESHOLD) {
     return openWindow
       ? Recommendation{"air_for_cooling",
                        "Offen lassen: draussen ist es deutlich kuehler"}
       : Recommendation{"open_for_cooling",
                        "Fenster oeffnen: draussen ist es deutlich kuehler"};
-  }
-
-  if (roomClimate.temperature <= COLD_ROOM_TEMPERATURE && weather.temperature <= 
-      roomClimate.temperature - TEMPERATURE_DIFFERENCE_THRESHOLD) {
-    return openWindow
-      ? Recommendation{"close_for_cold",
-                       "Schliessen: draussen ist es deutlich kuehler"}
-      : Recommendation{"keep_closed_cold",
-                       "Geschlossen lassen: draussen ist es kuehler"};
   }
 
   if (weather.temperature >=
@@ -136,36 +124,15 @@ Recommendation calculateRecommendation(const SensorSnapshot& sensors,
 void updateRecommendation(const SensorSnapshot& sensors,
                           const WeatherData& weather) {
   const Recommendation current = calculateRecommendation(sensors, weather);
-  const uint32_t now = millis();
-
-  if (!hasCandidate || candidateCode != current.code) {
-    candidateCode = current.code;
-    candidateText = current.text;
-    candidateSince = now;
-    hasCandidate = true;
-    if (strcmp(current.code, "data_unavailable") == 0) {
-      roomClimate.recommendationCode = candidateCode;
-      roomClimate.recommendation = candidateText;
-    } else if (roomClimate.recommendationCode == candidateCode) {
-      roomClimate.recommendation = candidateText;
-    } else {
-      roomClimate.recommendationCode = "evaluating";
-      roomClimate.recommendation = "Neue Bedingungen werden geprueft";
-    }
-    return;
-  }
-
-  candidateText = current.text;
-  if (roomClimate.recommendationCode != candidateCode &&
-      now - candidateSince >= RECOMMENDATION_STABILITY_MS) {
-    roomClimate.recommendationCode = candidateCode;
-    roomClimate.recommendation = candidateText;
+  const String code = current.code;
+  const String text = current.text;
+  if (roomClimate.recommendationCode != code ||
+      roomClimate.recommendation != text) {
+    roomClimate.recommendationCode = code;
+    roomClimate.recommendation = text;
     Serial.printf("[LUEFTUNG] %s: %s\n",
                   roomClimate.recommendationCode.c_str(),
                   roomClimate.recommendation.c_str());
-  } else if (roomClimate.recommendationCode == candidateCode &&
-             roomClimate.recommendation != candidateText) {
-    roomClimate.recommendation = candidateText;
   }
 }
 }
