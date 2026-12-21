@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e9efe7">
-  <title>WeatherStation Glarus</title>
+  <title>Glarus Wetterblick</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="landing-page">
+  <span class="night-moon" aria-hidden="true">🌙</span>
   <main class="landing-container">
     <header class="landing-header">
-      <a class="landing-brand" href="index.html" aria-label="WeatherStation Startseite">
+      <a class="landing-brand" href="index.html" aria-label="Glarus Wetterblick Startseite">
         <span class="landing-brand-mark" aria-hidden="true">☼</span>
-        <span><span class="eyebrow">GLARUS · SCHWEIZ</span><strong>WeatherStation</strong></span>
+        <span><span class="eyebrow">GLARUS · SCHWEIZ</span><strong>Glarus Wetterblick</strong></span>
       </a>
-      <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Dunkelmodus" aria-checked="false">
-        <span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span>
-        <span id="theme-label">Dunkelmodus</span>
+      <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Tagmodus" aria-checked="false">
+        <span id="theme-icon" class="theme-icon" aria-hidden="true">☀</span>
+        <span id="theme-label">Tag</span>
         <span class="theme-toggle-track" aria-hidden="true"></span>
       </button>
     </header>
@@ -55,7 +56,7 @@
 
     <footer class="landing-footer">
       <span>Lokale Wetterdaten aus Glarus</span>
-      <span>WeatherStation · ESP32-C3</span>
+      <span>Glarus Wetterblick · ESP32-C3</span>
     </footer>
   </main>
   <script>
@@ -63,32 +64,77 @@
       const toggle = document.getElementById("theme-toggle");
       const icon = document.getElementById("theme-icon");
       const label = document.getElementById("theme-label");
+      let themeTransitionTimeout;
       const applyTheme = (theme) => {
         const isDark = theme === "dark";
         document.documentElement.dataset.theme = isDark ? "dark" : "light";
         toggle.setAttribute("aria-checked", String(isDark));
-        icon.textContent = isDark ? "☀" : "☾";
-        label.textContent = isDark ? "Hellmodus" : "Dunkelmodus";
+        toggle.setAttribute("aria-label", isDark ? "Nachtmodus" : "Tagmodus");
+        icon.textContent = isDark ? "🌙" : "☀";
+        label.textContent = isDark ? "Nacht" : "Tag";
         document.querySelector('meta[name="theme-color"]').content =
           isDark ? "#111a19" : "#e9efe7";
+      };
+      const transitionTheme = (theme) => {
+        const root = document.documentElement;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          applyTheme(theme);
+          return;
+        }
+        root.classList.add("theme-transitioning");
+        applyTheme(theme);
+        window.clearTimeout(themeTransitionTimeout);
+        themeTransitionTimeout = window.setTimeout(() => {
+          root.classList.remove("theme-transitioning");
+        }, 1050);
       };
 
       let savedTheme = null;
       try {
         savedTheme = localStorage.getItem("weatherstation-theme");
+        const savedWeather = localStorage.getItem("weatherstation-weather");
+        if (savedWeather) {
+          document.body.dataset.weather = savedWeather;
+          document.documentElement.dataset.weather = savedWeather;
+        }
       } catch (error) {
         console.error("Die gespeicherte Designauswahl konnte nicht gelesen werden.", error);
       }
       applyTheme(savedTheme === "dark" ? "dark" : "light");
       toggle.addEventListener("click", () => {
         const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        applyTheme(theme);
+        transitionTheme(theme);
         try {
           localStorage.setItem("weatherstation-theme", theme);
         } catch (error) {
           console.error("Die Designauswahl konnte nicht gespeichert werden.", error);
         }
       });
+
+      fetch("https://api.open-meteo.com/v1/forecast?latitude=47.04060&longitude=9.06800&current=weather_code&timezone=Europe%2FZurich")
+        .then((response) => {
+          if (!response.ok) throw new Error("Open-Meteo konnte nicht erreicht werden.");
+          return response.json();
+        })
+        .then((data) => {
+          const code = data.current?.weather_code;
+          let condition = "cloudy";
+          if (code === 0) condition = "sunny";
+          else if (code === 1 || code === 2) condition = "partly-cloudy";
+          else if (code === 3) condition = "cloudy";
+          else if (code === 45 || code === 48) condition = "fog";
+          else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) condition = "rain";
+          else if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) condition = "snow";
+          else if (code >= 95) condition = "storm";
+          document.body.dataset.weather = condition;
+          document.documentElement.dataset.weather = condition;
+          try {
+            localStorage.setItem("weatherstation-weather", condition);
+          } catch (error) {
+            console.error("Die Wetterdarstellung konnte nicht gespeichert werden.", error);
+          }
+        })
+        .catch((error) => console.error("Die aktuelle Wetterdarstellung konnte nicht geladen werden.", error));
     })();
   </script>
 </body>

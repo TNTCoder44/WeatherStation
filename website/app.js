@@ -6,13 +6,77 @@
   const themeIcon = document.getElementById("theme-icon");
   const themeLabel = document.getElementById("theme-label");
   const themeStorageKey = "weatherstation-theme";
+  const moonElement = document.getElementById("forecast-moon");
+  const moonIcon = document.getElementById("forecast-moon-icon");
+  const moonText = document.getElementById("forecast-moon-text");
+  let themeTransitionTimeout;
+  const updateMoonPhase = () => {
+    const synodicMonth = 29.53058867;
+    const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14);
+    const age = ((Date.now() - knownNewMoon) / 86400000 +
+      synodicMonth) % synodicMonth;
+    const fraction = age / synodicMonth;
+    const illumination = Math.round(
+      (1 - Math.cos(2 * Math.PI * fraction)) * 50
+    );
+
+    let name;
+    let icon;
+    if (age < 1.84566) {
+      name = "Neumond";
+      icon = "🌑";
+    } else if (age < 5.53699) {
+      name = "Zunehmende Sichel";
+      icon = "🌒";
+    } else if (age < 9.22831) {
+      name = "Erstes Viertel";
+      icon = "🌓";
+    } else if (age < 12.91963) {
+      name = "Zunehmender Mond";
+      icon = "🌔";
+    } else if (age < 16.61096) {
+      name = "Vollmond";
+      icon = "🌕";
+    } else if (age < 20.30228) {
+      name = "Abnehmender Mond";
+      icon = "🌖";
+    } else if (age < 23.99361) {
+      name = "Letztes Viertel";
+      icon = "🌗";
+    } else if (age < 27.68493) {
+      name = "Abnehmende Sichel";
+      icon = "🌘";
+    } else {
+      name = "Neumond";
+      icon = "🌑";
+    }
+
+    moonIcon.textContent = icon;
+    moonText.textContent = `Heute Nacht: ${name} · ca. ${illumination} % beleuchtet`;
+  };
   const applyTheme = (theme) => {
     const isDark = theme === "dark";
     document.documentElement.dataset.theme = isDark ? "dark" : "light";
     themeToggle.setAttribute("aria-checked", String(isDark));
-    themeIcon.textContent = isDark ? "☀" : "☾";
-    themeLabel.textContent = isDark ? "Hellmodus" : "Dunkelmodus";
+    themeToggle.setAttribute("aria-label", isDark ? "Nachtmodus" : "Tagmodus");
+    themeIcon.textContent = isDark ? "🌙" : "☀";
+    themeLabel.textContent = isDark ? "Nacht" : "Tag";
+    moonElement.hidden = !isDark;
+    if (isDark) updateMoonPhase();
     document.querySelector('meta[name="theme-color"]').content = isDark ? "#111a19" : "#e9efe7";
+  };
+  const transitionTheme = (theme) => {
+    const root = document.documentElement;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      applyTheme(theme);
+      return;
+    }
+    root.classList.add("theme-transitioning");
+    applyTheme(theme);
+    window.clearTimeout(themeTransitionTimeout);
+    themeTransitionTimeout = window.setTimeout(() => {
+      root.classList.remove("theme-transitioning");
+    }, 1050);
   };
   let savedTheme = null;
   try {
@@ -21,9 +85,12 @@
     console.error("Die gespeicherte Designauswahl konnte nicht gelesen werden.", error);
   }
   applyTheme(savedTheme === "dark" ? "dark" : "light");
+  setInterval(() => {
+    if (document.documentElement.dataset.theme === "dark") updateMoonPhase();
+  }, 30 * 60 * 1000);
   themeToggle.addEventListener("click", () => {
     const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(theme);
+    transitionTheme(theme);
     try {
       localStorage.setItem(themeStorageKey, theme);
     } catch (error) {
@@ -59,6 +126,39 @@
   showView("start");
 
   const forecastText = document.getElementById("forecast-comment");
+  const forecastIcon = document.querySelector(".forecast-icon");
+  const weatherVisualForCode = (code) => {
+    if (code === 0) return { condition: "sunny", icon: "☀️" };
+    if (code === 1 || code === 2) return { condition: "partly-cloudy", icon: "⛅" };
+    if (code === 3) return { condition: "cloudy", icon: "☁️" };
+    if (code === 45 || code === 48) return { condition: "fog", icon: "🌫️" };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+      return { condition: "rain", icon: "🌧️" };
+    }
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
+      return { condition: "snow", icon: "❄️" };
+    }
+    if (code >= 95) return { condition: "storm", icon: "⛈️" };
+    return { condition: "cloudy", icon: "☁️" };
+  };
+  const forecastVisualForCodes = (codes) => {
+    const relevantCodes = codes.slice(0, 6);
+    if (relevantCodes.some((code) => code >= 95)) {
+      return weatherVisualForCode(95);
+    }
+    if (relevantCodes.some((code) =>
+      (code >= 71 && code <= 77) || (code >= 85 && code <= 86))) {
+      return weatherVisualForCode(71);
+    }
+    if (relevantCodes.some((code) =>
+      (code >= 51 && code <= 67) || (code >= 80 && code <= 82))) {
+      return weatherVisualForCode(61);
+    }
+    if (relevantCodes.some((code) => code === 45 || code === 48)) {
+      return weatherVisualForCode(45);
+    }
+    return weatherVisualForCode(relevantCodes[relevantCodes.length - 1] ?? 3);
+  };
   const isRainCode = (code) => (code >= 51 && code <= 67) ||
     (code >= 80 && code <= 82);
   const describeForecast = (codes, probabilities) => {
@@ -120,6 +220,7 @@
       }
 
       forecastText.textContent = describeForecast(codes, probabilities);
+      forecastIcon.textContent = forecastVisualForCodes(codes).icon;
     } catch (error) {
       forecastText.textContent = "Wettervorhersage derzeit nicht verfügbar.";
       console.error("Wettervorhersage konnte nicht geladen werden.", error);
@@ -712,7 +813,164 @@
   const windowTimerPending = {};
   const windowTimerVersions = {};
   const windowTimerNote = document.getElementById("window-timer-note");
+  const closeWindowAlert = document.getElementById("close-window-alert");
+  const closeWindowMessage = document.getElementById("close-window-message");
+  const recommendationContext = document.getElementById("ventilation-context");
+  const recommendationSymbol = document.getElementById("recommendation-symbol");
+  const defaultRecommendationContext = "Basierend auf Temperatur und Luftfeuchtigkeit im Raum.";
+  const maximumVentilationMs = 25 * 60 * 1000;
+  const minimumRoomTemperature = 18;
+  const minimumOpeningTemperatureDifference = 15;
+  const minimumDailyVentilationSessions = 2;
+  const ventilationSessionsStorageKey = "weatherstation-ventilation-sessions";
+  let roomTemperature = null;
+  let outsideTemperature = null;
+  let outsideWeatherCode = null;
+  let currentVentilationRecommendation = "Warte auf Daten";
   let windowTimerRecoveryPending = 0;
+  const getLocalDateKey = (timestamp = Date.now()) => {
+    const date = new Date(timestamp);
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+  const getVentilationSessions = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ventilationSessionsStorageKey));
+      return saved && typeof saved === "object" ? saved : {};
+    } catch (error) {
+      console.error("Lüftungsverlauf konnte nicht gelesen werden.", error);
+      return {};
+    }
+  };
+  const getTodaysVentilationSessionCount = () => {
+    const sessions = getVentilationSessions();
+    const today = getLocalDateKey();
+    const todaySessions = sessions[today];
+    if (Array.isArray(todaySessions)) return todaySessions.length;
+    if (todaySessions && Array.isArray(todaySessions.sessions)) {
+      return todaySessions.sessions.length;
+    }
+    return 0;
+  };
+  const recordVentilationSession = (timestamp, windowId) => {
+    try {
+      const sessions = getVentilationSessions();
+      const dateKey = getLocalDateKey(timestamp);
+      if (!sessions[dateKey] || Array.isArray(sessions[dateKey])) {
+        sessions[dateKey] = {
+          sessions: Array.isArray(sessions[dateKey]) ? sessions[dateKey] : [],
+          activeWindowIds: [],
+        };
+      }
+      const day = sessions[dateKey];
+      if (!Array.isArray(day.sessions)) day.sessions = [];
+      if (!Array.isArray(day.activeWindowIds)) day.activeWindowIds = [];
+      if (!day.activeWindowIds.includes(windowId)) {
+        day.activeWindowIds.push(windowId);
+        day.sessions.push(timestamp);
+      }
+      const today = getLocalDateKey();
+      Object.keys(sessions).forEach((key) => {
+        if (key !== today) delete sessions[key];
+      });
+      localStorage.setItem(ventilationSessionsStorageKey, JSON.stringify(sessions));
+    } catch (error) {
+      console.error("Lüftungsverlauf konnte nicht gespeichert werden.", error);
+    }
+  };
+  const clearVentilationActiveWindow = (windowId) => {
+    try {
+      const sessions = getVentilationSessions();
+      const today = getLocalDateKey();
+      const day = sessions[today];
+      if (!day || Array.isArray(day) || !Array.isArray(day.activeWindowIds)) return;
+      day.activeWindowIds = day.activeWindowIds.filter((id) => id !== windowId);
+      localStorage.setItem(ventilationSessionsStorageKey, JSON.stringify(sessions));
+    } catch (error) {
+      console.error("Aktives Lüftungsfenster konnte nicht gespeichert werden.", error);
+    }
+  };
+  const hasExtremeOpeningWeather = () => {
+    if (Number.isFinite(outsideTemperature) && outsideTemperature >= 30) return true;
+    if (Number.isFinite(outsideTemperature) && outsideTemperature <= 0) return true;
+    if (!Number.isFinite(outsideWeatherCode)) return false;
+    if (outsideWeatherCode >= 95) return true;
+    if (outsideWeatherCode === 65 || outsideWeatherCode === 81 ||
+        outsideWeatherCode === 82) return true;
+    if (outsideWeatherCode === 96 || outsideWeatherCode === 99) return true;
+    return false;
+  };
+  const updateCloseWindowRecommendation = () => {
+    const openWindows = [1, 2, 3, 4].filter((id) =>
+      windowTimerStates[id] === "open" && Number.isFinite(windowOpenSince[id]));
+    const timeThresholdReached = openWindows.some((id) =>
+      Date.now() - windowOpenSince[id] >= maximumVentilationMs);
+    const temperatureThresholdReached = Number.isFinite(roomTemperature) &&
+      roomTemperature <= minimumRoomTemperature;
+    const shouldClose = openWindows.length > 0 &&
+      (timeThresholdReached || temperatureThresholdReached);
+
+    if (shouldClose) {
+      const reasons = [];
+      if (timeThresholdReached) {
+        reasons.push("Die maximale Lüftungszeit von 25 Minuten ist erreicht.");
+      }
+      if (temperatureThresholdReached) {
+        reasons.push(
+          `Die Raumtemperatur liegt bei ${roomTemperature.toFixed(1)} °C (Grenzwert: 18 °C).`
+        );
+      }
+      const reasonText = reasons.join(" ");
+      closeWindowMessage.textContent = reasonText;
+      closeWindowAlert.hidden = false;
+      recommendationContext.textContent = reasonText;
+      recommendationSymbol.textContent = "!";
+      recommendationSymbol.classList.add("is-warning");
+      setText("ventilation", "Bitte Fenster schliessen");
+      return;
+    }
+
+    closeWindowAlert.hidden = true;
+    recommendationSymbol.classList.remove("is-warning");
+    recommendationSymbol.textContent = "✦";
+
+    if (openWindows.length === 0) {
+      const temperatureDifference = Number.isFinite(roomTemperature) &&
+        Number.isFinite(outsideTemperature)
+        ? roomTemperature - outsideTemperature : null;
+      const todaysSessions = getTodaysVentilationSessionCount();
+
+      if (hasExtremeOpeningWeather()) {
+        recommendationContext.textContent =
+          "Wegen extremer Witterung wird das Öffnen der Fenster nicht empfohlen.";
+        setText("ventilation", "Fenster vorerst nicht öffnen");
+        return;
+      }
+
+      if (temperatureDifference !== null &&
+          temperatureDifference >= minimumOpeningTemperatureDifference &&
+          todaysSessions < minimumDailyVentilationSessions) {
+        recommendationContext.textContent =
+          `Die Raumtemperatur ist ${temperatureDifference.toFixed(1)} °C höher als draussen ` +
+          `(Grenzwert: ${minimumOpeningTemperatureDifference} °C).`;
+        recommendationSymbol.textContent = "↗";
+        setText("ventilation", "Fenster öffnen");
+        return;
+      }
+
+      if (todaysSessions >= minimumDailyVentilationSessions) {
+        recommendationContext.textContent =
+          `Heute wurden bereits mindestens ${minimumDailyVentilationSessions} Lüftungen erfasst.`;
+        setText("ventilation", "Lüftungsziel heute erreicht");
+        return;
+      }
+    }
+
+    recommendationContext.textContent = defaultRecommendationContext;
+    setText("ventilation", currentVentilationRecommendation);
+  };
   const formatStopwatch = (milliseconds) => {
     const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1000);
     const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
@@ -757,6 +1015,7 @@
     emptyMessage.textContent = openCount
       ? `${openCount} ${openCount === 1 ? "Fenster lüftet" : "Fenster lüften"} gerade.`
       : hasWindowStatus ? "Aktuell lüftet kein Fenster." : "Warte auf Fensterstatus…";
+    updateCloseWindowRecommendation();
   };
   const findWindowOpenTimes = async (windowIds) => {
     const pageSize = 1000;
@@ -824,8 +1083,6 @@
         }
         windowTimerPending[id] = false;
       });
-      windowTimerHistoryLimited = history.limitedIds.some((id) =>
-        windowTimerStates[id] === "open" && windowTimerVersions[id] === versions[id]);
     } catch (error) {
       console.error("Lüftungsdauer konnte nicht aus dem Messverlauf rekonstruiert werden.", error);
       windowIds.forEach((id) => {
@@ -857,10 +1114,16 @@
       setText("temperature", `${currentPoint.value.toFixed(1)} °C`);
       setText("humidity", `${current.relative_humidity_2m.toFixed(0)} %`);
       setText("wind", `${current.wind_speed_10m.toFixed(1)} km/h`);
+      outsideTemperature = Number.isFinite(current.temperature_2m)
+        ? current.temperature_2m : null;
+      outsideWeatherCode = Number.isInteger(current.weather_code)
+        ? current.weather_code : null;
       const visual = weatherVisualForCode(current.weather_code);
       weatherIcon.textContent = visual.icon;
       hero.dataset.weather = visual.condition;
+      applyWeather(visual.condition);
       setText("description", formatGermanText(describeWeatherCode(current.weather_code)));
+      updateCloseWindowRecommendation();
       openMeteoWeatherLoaded = true;
       if (renderedHistory) {
         renderedHistory.end = now;
@@ -900,19 +1163,14 @@
 
   const weatherIcon = document.getElementById("weather-icon");
   const hero = document.querySelector(".hero");
-  const weatherVisualForCode = (code) => {
-    if (code === 0) return { condition: "sunny", icon: "☀️" };
-    if (code === 1 || code === 2) return { condition: "partly-cloudy", icon: "⛅" };
-    if (code === 3) return { condition: "cloudy", icon: "☁️" };
-    if (code === 45 || code === 48) return { condition: "fog", icon: "🌫️" };
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-      return { condition: "rain", icon: "🌧️" };
+  const applyWeather = (condition) => {
+    document.body.dataset.weather = condition;
+    document.documentElement.dataset.weather = condition;
+    try {
+      localStorage.setItem("weatherstation-weather", condition);
+    } catch (error) {
+      console.error("Die Wetterdarstellung konnte nicht gespeichert werden.", error);
     }
-    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) {
-      return { condition: "snow", icon: "❄️" };
-    }
-    if (code >= 95) return { condition: "storm", icon: "⛈️" };
-    return { condition: "cloudy", icon: "☁️" };
   };
   const describeWeatherCode = (code) => {
     if (code === 0) return "Sonnig";
@@ -981,6 +1239,9 @@
         windowTimerAccuracy[id] = "exact";
         if (isOpen) {
           windowOpenSince[id] = timerObservedAt;
+          if (previousTimerState !== "open") {
+            recordVentilationSession(timerObservedAt, id);
+          }
           if (previousTimerState !== "closed") {
             windowTimerPending[id] = true;
             recoveryIds.push(id);
@@ -988,6 +1249,7 @@
           }
         } else {
           delete windowOpenSince[id];
+          clearVentilationActiveWindow(id);
         }
       }
       const stateText = !online ? "Offline" : isClosed ? "Geschlossen" : "Offen";
@@ -1044,20 +1306,33 @@
         setText("temperature", `${Number(data.temperature).toFixed(1)} °C`);
         setText("humidity", `${Number(data.humidity).toFixed(0)} %`);
         setText("wind", `${Number(data.wind_speed).toFixed(1)} km/h`);
+        outsideTemperature = Number.isFinite(Number(data.temperature))
+          ? Number(data.temperature) : null;
+        outsideWeatherCode = Number.isInteger(data.weather_code)
+          ? data.weather_code : null;
         setText("description", formatGermanText(data.weather_description ?? "Wetterdaten"));
         const visual = weatherVisualForCode(data.weather_code);
         weatherIcon.textContent = visual.icon;
         hero.dataset.weather = visual.condition;
+        applyWeather(visual.condition);
       }
     }
     if (data.room_climate_valid) {
+      const currentRoomTemperature = Number(data.room_temperature);
+      roomTemperature = data.room_temperature !== null &&
+        data.room_temperature !== undefined && Number.isFinite(currentRoomTemperature)
+        ? currentRoomTemperature : null;
       setText("room-temperature", `${Number(data.room_temperature).toFixed(1)} °C`);
       setText("room-humidity", `${Number(data.room_humidity).toFixed(0)} %`);
     } else {
+      roomTemperature = null;
       setText("room-temperature", "-- °C");
       setText("room-humidity", "-- %");
     }
-    setText("ventilation", formatGermanText(data.ventilation_recommendation ?? "--"));
+    currentVentilationRecommendation = formatGermanText(
+      data.ventilation_recommendation ?? "--"
+    );
+    updateCloseWindowRecommendation();
     errorEl.textContent = "";
   }
 

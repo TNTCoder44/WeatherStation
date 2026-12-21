@@ -4,21 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e9efe7">
-  <title>WeatherStation Glarus · Dashboard</title>
+  <title>Glarus Wetterblick · Dashboard</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <span class="night-moon" aria-hidden="true">🌙</span>
   <main class="container">
     <header class="topbar">
-      <a class="brand" href="index.html" aria-label="WeatherStation Startseite">
+      <a class="brand" href="index.html" aria-label="Glarus Wetterblick Startseite">
         <span class="brand-mark" aria-hidden="true">☼</span>
-        <span><span class="eyebrow">ESP32-C3 · GLARUS</span><strong>WeatherStation</strong></span>
+        <span><span class="eyebrow">ESP32-C3 · GLARUS</span><strong>Glarus Wetterblick</strong></span>
       </a>
       <div class="header-actions">
-        <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Dunkelmodus" aria-checked="false">
-          <span id="theme-icon" class="theme-icon" aria-hidden="true">☾</span>
-          <span id="theme-label">Dunkelmodus</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-label="Tagmodus" aria-checked="false">
+          <span id="theme-icon" class="theme-icon" aria-hidden="true">☀</span>
+          <span id="theme-label">Tag</span>
           <span class="theme-toggle-track" aria-hidden="true"></span>
         </button>
         <span id="connection" class="pill pending">Verbinde…</span>
@@ -43,7 +44,7 @@
       </button>
       <button class="branch-card" type="button" data-view="vergleich" aria-controls="panel-vergleich" aria-pressed="false">
         <span class="branch-icon" aria-hidden="true">↔</span>
-        <span><strong>Datenvergleich</strong><small>Wetterstation &amp; Sensor</small></span>
+        <span><strong>Datenvergleich</strong><small>Wetterblick &amp; Sensor</small></span>
         <span class="branch-arrow" aria-hidden="true">→</span>
       </button>
       <button class="branch-card" type="button" data-view="fenster" aria-controls="panel-fenster" aria-pressed="false">
@@ -66,7 +67,7 @@
     <section class="display-panel" id="panel-start" data-panel="start">
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Übersicht</span>
+        <span class="window-title">Glarus Wetterblick · Übersicht</span>
         <span class="window-live">DISPLAY</span>
       </div>
       <div class="window-content">
@@ -144,6 +145,13 @@
               </article>
             </div>
           </div>
+          <aside id="close-window-alert" class="close-window-alert" role="status" aria-live="polite" hidden>
+            <span class="close-window-alert-icon" aria-hidden="true">!</span>
+            <div>
+              <strong>Bitte Fenster schliessen</strong>
+              <p id="close-window-message"></p>
+            </div>
+          </aside>
           <div class="window-scene">
             <div class="window-scene-sky" aria-hidden="true">
               <span class="scene-sun"></span>
@@ -184,7 +192,7 @@
     <section class="display-panel content-section" id="panel-wetter" data-panel="wetter" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Wetterausblick</span>
+        <span class="window-title">Glarus Wetterblick · Wetterausblick</span>
         <span class="window-live">VORHERSAGE</span>
       </div>
       <div class="window-content">
@@ -192,8 +200,14 @@
           <div><p class="eyebrow">WETTERENTWICKLUNG</p><h1>Die nächsten Stunden</h1></div>
         </div>
         <article class="card forecast-card">
-          <span class="forecast-icon" aria-hidden="true">☁</span>
-          <p id="forecast-comment" class="forecast-comment">Warte auf Vorhersagedaten</p>
+          <span class="forecast-icon" aria-hidden="true">☁️</span>
+          <div class="forecast-copy">
+            <p id="forecast-comment" class="forecast-comment">Warte auf Vorhersagedaten</p>
+            <p id="forecast-moon" class="forecast-moon" hidden>
+              <span id="forecast-moon-icon" class="forecast-moon-icon" aria-hidden="true">🌙</span>
+              <span id="forecast-moon-text">Mondphase wird berechnet…</span>
+            </p>
+          </div>
         </article>
       </div>
     </section>
@@ -201,7 +215,7 @@
     <section class="display-panel content-section" id="panel-radar" data-panel="radar" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Wetterradar</span>
+        <span class="window-title">Glarus Wetterblick · Wetterradar</span>
         <span class="window-live">NIEDERSCHLAG</span>
       </div>
       <div class="window-content">
@@ -240,7 +254,7 @@
     <section class="display-panel content-section" id="panel-vergleich" data-panel="vergleich" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Datenvergleich</span>
+        <span class="window-title">Glarus Wetterblick · Datenvergleich</span>
         <span class="window-live">DISPLAY</span>
       </div>
       <div class="window-content">
@@ -298,7 +312,7 @@
     <section class="display-panel content-section" id="panel-fenster" data-panel="fenster" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Fensterstatus</span>
+        <span class="window-title">Glarus Wetterblick · Fensterstatus</span>
         <span class="window-live">DISPLAY</span>
       </div>
       <div class="window-content">
@@ -342,7 +356,7 @@
     <section class="display-panel content-section" id="panel-empfehlung" data-panel="empfehlung" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">Wetterstation · Empfehlung</span>
+        <span class="window-title">Glarus Wetterblick · Empfehlung</span>
         <span class="window-live">DISPLAY</span>
       </div>
       <div class="window-content">
@@ -350,11 +364,13 @@
           <div><p class="eyebrow">RAUMKLIMA</p><h1>Deine Empfehlung</h1></div>
         </div>
         <article class="card recommendation">
-          <div class="recommendation-symbol" aria-hidden="true">✦</div>
+          <div id="recommendation-symbol" class="recommendation-symbol" aria-hidden="true">✦</div>
           <div class="recommendation-copy">
             <p class="muted">Lüftungsempfehlung</p>
             <h2 id="ventilation">Warte auf Daten</h2>
-            <p class="recommendation-context">Basierend auf Temperatur und Luftfeuchtigkeit im Raum.</p>
+            <p id="ventilation-context" class="recommendation-context">
+              Basierend auf Temperatur und Luftfeuchtigkeit im Raum.
+            </p>
           </div>
           <div class="room-readings">
             <div><span>Temperatur</span><strong data-bind="room-temperature">-- °C</strong></div>
@@ -367,7 +383,7 @@
     <section class="display-panel content-section" id="panel-projekt" data-panel="projekt" hidden>
       <div class="window-titlebar">
         <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="window-title">WeatherStation · Über das Projekt</span>
+        <span class="window-title">Glarus Wetterblick · Über das Projekt</span>
         <span class="window-live">PROJEKT</span>
       </div>
       <div class="window-content">
@@ -376,7 +392,7 @@
           <span class="section-note">Elektronik-Projekt</span>
         </div>
         <p class="card project-introduction">
-          Die WeatherStation macht das Wetter in Glarus und das Raumklima sichtbar.
+          Glarus Wetterblick macht das Wetter in Glarus und das Raumklima sichtbar.
           Ein ESP32-C3 sammelt Messwerte, die Fensterkontakte melden ihren Zustand,
           und das Dashboard stellt die Daten übersichtlich dar. So lässt sich
           besser einschätzen, wann Lüften sinnvoll ist.
